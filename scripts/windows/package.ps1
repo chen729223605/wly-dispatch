@@ -13,7 +13,7 @@ $appConfig = Get-Content -LiteralPath (Join-Path $desktop 'src-tauri/tauri.conf.
 $version = $appConfig.version
 $instructionsPath = Join-Path $project 'docs/使用说明.txt'
 $instructions = Get-Content -LiteralPath $instructionsPath -Raw -Encoding UTF8
-if ($instructions -notmatch ('(?m)^卧龙吟日常助手 v' + [regex]::Escape($version) + '$')) {
+if ($instructions -notmatch ('(?m)^卧龙吟日常助手 v' + [regex]::Escape($version) + '\r?$')) {
     throw ('使用说明版本与应用版本 v' + $version + ' 不一致，请先更新 docs/使用说明.txt。')
 }
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $project "releases/v$version" }
