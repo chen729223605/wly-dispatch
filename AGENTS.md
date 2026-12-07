@@ -1,6 +1,6 @@
 # AI 协作约定
 
-开工先读 [仓库方案](docs/repository-plan.md)、[架构说明](docs/architecture.md) 和 [构建指南](docs/build.md)。涉及任务选项、资源或停止行为时查阅 [用户指南](docs/user-guide.md)。
+开工先读 [仓库方案](docs/repository-plan.md)、[架构说明](docs/architecture.md) 和 [构建指南](docs/build.md)。涉及任务选项、资源或停止行为时查阅 [用户指南](README.md#首次使用)。
 
 ## 修改入口
 

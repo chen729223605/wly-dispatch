@@ -43,7 +43,6 @@ syncJson('desktop/package.json', data => [data]);
 syncJson('desktop/package-lock.json', data => [data, data.packages?.['']]);
 syncText('desktop/src-tauri/Cargo.toml', /(^\[package\]\r?\n(?:(?!\[)[^\r\n]*\r?\n)*?version = ")([^"\r\n]+)"/m);
 syncText('desktop/src-tauri/Cargo.lock', /(^name = "wly-dispatch"\r?\nversion = ")([^"\r\n]+)"/m);
-syncText('docs/使用说明.txt', /(^\uFEFF?卧龙吟日常助手 v)([^\r\n]+)/m);
 
 if (sync) {
   for (const [path, updated] of changes) writeFileSync(new URL(path, root), updated);

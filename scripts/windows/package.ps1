@@ -11,11 +11,6 @@ $project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $desktop = Join-Path $project 'desktop'
 $appConfig = Get-Content -LiteralPath (Join-Path $desktop 'src-tauri/tauri.conf.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $version = $appConfig.version
-$instructionsPath = Join-Path $project 'docs/使用说明.txt'
-$instructions = Get-Content -LiteralPath $instructionsPath -Raw -Encoding UTF8
-if ($instructions -notmatch ('(?m)^卧龙吟日常助手 v' + [regex]::Escape($version) + '\r?$')) {
-    throw ('使用说明版本与应用版本 v' + $version + ' 不一致，请先更新 docs/使用说明.txt。')
-}
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $project "releases/v$version" }
 if (!$CargoTargetDirectory) { $CargoTargetDirectory = Join-Path $project '.build/target' }
 $runtimeRoot = Join-Path $project '.build/runtime/node-win-x64'
@@ -100,7 +95,6 @@ try {
             foreach ($file in $files) {
                 [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $engine $file), "engine/$file")
             }
-            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $instructionsPath, '使用说明.txt')
         } finally { $archive.Dispose() }
         [IO.File]::Copy($stagedZip, $output, $false)
         Write-Host "已生成 $output"
