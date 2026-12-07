@@ -52,4 +52,6 @@ if (!$env:WindowsSdkDir -or !(Get-Command link.exe -ErrorAction SilentlyContinue
 }
 $env:CARGO_PROFILE_RELEASE_LTO = 'false'
 $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '16'
+& node (Join-Path $project 'scripts/check-repository.mjs') --sync-version
+if ($LASTEXITCODE -ne 0) { throw 'Could not synchronize project versions.' }
 & (Join-Path $PSScriptRoot 'package.ps1') @PSBoundParameters

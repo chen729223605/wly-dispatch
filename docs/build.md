@@ -32,6 +32,8 @@ npm.cmd --prefix desktop run preview
 
 使用本机 Windows 桌面用户环境，可复用 Tauri 插件缓存。Codex 若运行在沙盒，首次构建即按会话权限请求在桌面环境执行。
 
+发新版本时，只修改 `desktop/src-tauri/tauri.conf.json` 的 `version`。构建入口会先同步 npm、Cargo、对应的锁文件和 [随包使用说明](使用说明.txt) 标题。若只想同步文件，运行 `node scripts/check-repository.mjs --sync-version`。构建后检查 `git diff`，把同步结果和版本配置一起提交。发布说明继续在 `CHANGELOG.md` 维护。
+
 临时验证应指定工程外目录：
 
 ```powershell
@@ -45,7 +47,7 @@ $run = Join-Path (Split-Path (Get-Location).Path -Parent) (
 
 ## 4. 验收和发布
 
-- 核对 Tauri 配置、Cargo/npm 项目版本及 [随包使用说明](使用说明.txt) 标题。将待发布变更登记到 [CHANGELOG](../CHANGELOG.md)。
+- 运行 `node scripts/check-repository.mjs` 检查各处版本是否一致。将待发布变更登记到 [CHANGELOG](../CHANGELOG.md)。
 - 完整解压 ZIP，确认桌面 EXE、使用说明和 `engine/`。从解压目录运行：
 
   ```powershell

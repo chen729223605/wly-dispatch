@@ -1,4 +1,4 @@
-﻿卧龙吟日常助手 v1.3.9
+﻿卧龙吟日常助手 v1.3.10
 
 【安装与首次启动】
 请完整解压便携 ZIP，然后双击「卧龙吟日常助手.exe」。当前版本只提供 Windows x64；普通 Windows PC 使用 x64。桌面窗口依赖系统 Microsoft Edge WebView2，便携 ZIP 不内置此运行时。若提示缺少 WebView2，请联网运行 x64 安装包安装。
