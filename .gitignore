@@ -1,0 +1,17 @@
+/.build/
+/releases/
+/temp/
+**/node_modules/
+/desktop/src-tauri/target/
+/desktop/src-tauri/ui-dist/
+/desktop/src-tauri/gen/
+**/capture/
+*.log
+*.exe
+*.dll
+*.msi
+*.zip
+*.pfx
+*.pem
+.env
+.env.*

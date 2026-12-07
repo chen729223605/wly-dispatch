@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f9">
+  <title>卧龙吟日常助手</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header class="app-bar">
+    <div class="brand"><span class="brand-seal" aria-hidden="true">卧</span><div><h1>卧龙吟日常助手</h1><p>日常任务与资源结算</p></div></div>
+    <div class="run-controls">
+      <label class="server-control" for="server">区服 <input id="server" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" value="111" aria-label="区服"></label>
+      <span class="connection" id="connection" data-phase="idle">尚未连接</span>
+      <button type="button" class="primary" id="start">开始运行</button>
+      <button type="button" class="secondary" id="stop" hidden>当前任务结束后停止</button>
+    </div>
+  </header>
+  <main class="workspace">
+    <section class="panel task-panel" aria-labelledby="task-heading">
+      <div class="panel-heading"><div><h2 id="task-heading">日常任务</h2><p id="selection-count"></p></div><div class="selection-actions"><button type="button" id="select-all">全选</button><button type="button" id="clear-all">清空</button></div></div>
+      <div id="tasks" class="tasks"></div>
+    </section>
+    <section class="panel run-panel" aria-labelledby="report-heading">
+      <div class="panel-heading"><div><h2 id="report-heading">本轮结算</h2><p id="phase-message" role="status" aria-live="polite">勾选任务后开始运行。</p></div><span class="run-count" id="run-count" hidden></span></div>
+      <div class="metrics">
+        <div class="metric spent"><p>金币支出</p><strong id="spent">—</strong></div>
+        <div class="metric earned"><p>金币收入</p><strong id="earned">—</strong></div>
+        <div class="metric"><p>金币净变化</p><strong id="change">—</strong></div>
+      </div>
+      <p class="notice" id="accounting-note" hidden></p>
+      <div class="empty" id="report-empty"><span class="empty-mark" aria-hidden="true">账</span><h3>本轮暂无记录</h3><p>每项结束后在这里查看花费、获得及余额变化。</p></div>
+      <div class="reports" id="reports"></div>
+    </section>
+  </main>
+</body>
+</html>
