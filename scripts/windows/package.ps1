@@ -85,25 +85,28 @@ try {
         $release = Join-Path $CargoTargetDirectory "$target/release"
         $executable = Join-Path $release 'wly-dispatch.exe'
         if (!(Test-Path -LiteralPath $executable -PathType Leaf)) { throw "找不到桌面程序 $executable" }
+        if (!$SkipInstaller) {
+            $setupName = "{0}_{1}_{2}-setup.exe" -f $appConfig.productName, $version, $arch
+            $setup = Get-Item -LiteralPath (Join-Path $release "bundle/nsis/$setupName") -ErrorAction SilentlyContinue
+            if (!$setup) { throw "找不到 $arch NSIS 安装包" }
+        }
         $targetExe = Join-Path $dir '卧龙吟日常助手.exe'
         Copy-Item -LiteralPath $executable -Destination $targetExe -Force
         $output = Join-Path $OutputDirectory "卧龙吟日常助手-v$version-$arch-便携.zip"
-        $archive = [IO.Compression.ZipFile]::Open($output, [IO.Compression.ZipArchiveMode]::Update, [Text.Encoding]::UTF8)
+        $stagedZip = Join-Path $dir ("portable-{0}.zip" -f [guid]::NewGuid())
+        $archive = [IO.Compression.ZipFile]::Open($stagedZip, [IO.Compression.ZipArchiveMode]::Create, [Text.Encoding]::UTF8)
         try {
-            foreach ($entry in @($archive.Entries)) { $entry.Delete() }
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $targetExe, '卧龙吟日常助手.exe')
             foreach ($file in $files) {
                 [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $engine $file), "engine/$file")
             }
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $instructionsPath, '使用说明.txt')
         } finally { $archive.Dispose() }
+        [IO.File]::Copy($stagedZip, $output, $false)
         Write-Host "已生成 $output"
         if (!$SkipInstaller) {
-            $setupName = "{0}_{1}_{2}-setup.exe" -f $appConfig.productName, $version, $arch
-            $setup = Get-Item -LiteralPath (Join-Path $release "bundle/nsis/$setupName") -ErrorAction SilentlyContinue
-            if (!$setup) { throw "找不到 $arch NSIS 安装包" }
             $installer = Join-Path $OutputDirectory "卧龙吟日常助手-v$version-$arch-安装.exe"
-            Copy-Item -LiteralPath $setup.FullName -Destination $installer -Force
+            [IO.File]::Copy($setup.FullName, $installer, $false)
             Write-Host "已生成 $installer"
         }
     }

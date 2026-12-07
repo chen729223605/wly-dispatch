@@ -22,5 +22,6 @@ assert.equal(read('docs/使用说明.txt').match(/^卧龙吟日常助手 v([^\r\
 
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: fileURLToPath(root), encoding: 'utf8' });
 const forbidden = /(?:^|\/)(?:\.build|releases|node_modules|target|ui-dist|capture|temp|\.env(?:\.[^/]+)?)(?:\/|$)|\.(?:zip|exe|dll|msi|pfx|pem|log)$/i;
-assert.deepEqual(tracked.split('\0').filter(path => forbidden.test(path)), [], 'unexpected Git-tracked files');
+const unexpected = tracked.split('\0').filter(path => forbidden.test(path) || path.startsWith('desktop/src-tauri/gen/'));
+assert.deepEqual(unexpected, [], 'unexpected Git-tracked files');
 console.log(`Version ${version} and tracked paths verified.`);

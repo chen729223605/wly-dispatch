@@ -2,6 +2,21 @@
 
 2026-12-07 已确认采用单仓库，分别维护任务引擎、Tauri 桌面端、工程脚本、测试和文档。Windows x64 作为当前构建目标。
 
+## 目录和发布边界
+
+引擎按 `engine/core/`、`engine/game/`、`engine/tasks/`、`engine/cli/` 分工。桌面端保留 `desktop/ui/`、`desktop/worker/`、`desktop/src-tauri/`。面板选项、CLI 和 Worker 共用任务注册表。构建和打包脚本位于 `scripts/`，包内保留运行模块的相对目录。接口和运行链路详见 [架构说明](architecture.md)。
+
+| 目录或环境 | 管理方式 |
+|---|---|
+| 源码、测试、脚本、锁文件、Tauri 资源、文档与 GitHub 工作流 | 提交到 Git |
+| `.build/toolchain/`、`.build/cache/`、`.build/target/` | 工具和缓存，仅本地使用。现有受保护的 MSVC 仍兼容 `.build/vs/` |
+| `.build/runtime/` | 打包时复制到产物，Git 忽略 |
+| Windows SDK、WebView2、浏览器及 Tauri 用户级插件缓存 | 复用桌面用户环境，搭建方式写入 [构建指南](build.md) |
+| `releases/v<版本>/` | 正式本地安装包与 ZIP，审核后上传到 GitHub Release |
+| `../temp/wly-dispatch/<任务>-<时间戳>/` | 日志、截图、临时包、暂存与诊断输出 |
+
+以 [用户指南](user-guide.md) 说明任务与资源结算，以 [版本记录](../CHANGELOG.md) 维护已发布及未发布变更。历史标签对应可查证的源码版本，历史包可独立归档。
+
 ## 迁移与验收
 
 1. 保存旧版任务目录及模拟测试基线，保留历史发布包。
