@@ -30,7 +30,7 @@ async function strengthenEquipment(preview, { rounds }) {
       if (value) return value;
       await new Promise(resolve => setTimeout(resolve, 80));
     }
-    throw new Error(`${label}加载超时`);
+    throw Object.assign(new Error(`${label}加载超时`), { name: 'TaskUnavailableError' });
   }
 
   function waitForEquipmentReply(response, id, send, action) {
@@ -42,7 +42,11 @@ async function strengthenEquipment(preview, { rounds }) {
       };
       const timer = setTimeout(() => {
         cleanup();
-        reject(new Error('等待装备回执超时，请先核对装备当前等级'));
+        if (action === undefined) {
+          reject(Object.assign(new Error('装备详情加载超时'), { name: 'TaskUnavailableError' }));
+        } else {
+          reject(new Error('等待装备回执超时，请先核对装备当前等级'));
+        }
       }, 5500);
       conn.on(response, reply => {
         if (reply.ep_db_id !== id || (action !== undefined && reply.action_id !== action)) return;
@@ -103,7 +107,7 @@ async function strengthenEquipment(preview, { rounds }) {
     });
     candidates.sort((a, b) => a.itemData.level - b.itemData.level || a.itemData.dbId - b.itemData.dbId);
     const row = candidates[0];
-    if (!row) throw new Error('强化列表中没有能完成五次强化和降级的装备');
+    if (!row) throw Object.assign(new Error('强化列表中没有能完成五次强化和降级的装备'), { name: 'TaskUnavailableError' });
     const { dbId: id, name, qualityType, type, level: startLevel } = row.itemData;
     const serverItem = await waitForEquipmentReply(protocol.S_2_C_LOAD_SINGLE_EQUIPMENT_INFO, id,
       () => conn.send(protocol.C_2_S_LOAD_SINGLE_EQUIPMENT_INFO, { ep_db_id: id }));

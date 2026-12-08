@@ -26,14 +26,16 @@ async function manageResources({ double, patrol }) {
   };
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-  async function waitFor(find, label) {
+  async function waitFor(find, label, canSkip = false) {
     const deadline = performance.now() + 12000;
     while (performance.now() < deadline) {
       const value = find();
       if (value) return value;
       await delay(80);
     }
-    throw new Error(`${label}界面加载超时`);
+    const error = new Error(`${label}界面加载超时`);
+    if (canSkip) error.name = 'TaskUnavailableError';
+    throw error;
   }
 
   function request(send, reply, payload, match = () => true) {
@@ -75,14 +77,14 @@ async function manageResources({ double, patrol }) {
   return navigator.locks.request('wly-world-resources', { ifAvailable: true }, async lock => {
     if (!lock) throw new Error('已有世界资源脚本在运行');
     if (role.newWorld.playerStatus !== typeEnum.NEW_WORLD_PALYER_STATUS.OLD_WORLD) {
-      throw new Error('当前账号的世界界面未开放这套农田和银矿功能');
+      throw Object.assign(new Error('当前账号的世界界面未开放这套农田和银矿功能'), { name: 'TaskUnavailableError' });
     }
     if (!visible(views.AREA_RESOURCE_VIEW)) {
       if (!visible(views.WORLD_MAP_VIEW) && !visible(views.AREA_MAP_VIEW)) {
         if (!visible(views.MAIN_CITY_VIEW)) throw new Error('请先返回主城或世界界面');
         ui.show(views.WORLD_MAP_VIEW, ViewShowType.REPLACE_ALL);
       }
-      const world = await waitFor(() => visible(views.WORLD_MAP_VIEW) || visible(views.AREA_MAP_VIEW), '世界');
+      const world = await waitFor(() => visible(views.WORLD_MAP_VIEW) || visible(views.AREA_MAP_VIEW), '世界', true);
       if (!visible(views.MENU_VIEW)) {
         const state = world === visible(views.AREA_MAP_VIEW) ? MenuStateEnum.AREA : MenuStateEnum.WORLD;
         ui.show(views.MENU_VIEW, null, null, state);
@@ -90,13 +92,13 @@ async function manageResources({ double, patrol }) {
       const menu = await waitFor(() => {
         const view = visible(views.MENU_VIEW);
         return view?._resBtn?.activeInHierarchy && view;
-      }, '世界');
+      }, '世界', true);
       menu._onResNode();
     }
     const view = await waitFor(() => {
       const panel = visible(views.AREA_RESOURCE_VIEW);
       return panel?._items?.length && panel._items[0].yieldJson && panel;
-    }, '资源');
+    }, '资源', true);
     const area = view._areaId;
     if (area !== role.worldAreaId) throw new Error('请先切换到角色所在地区的资源界面');
 

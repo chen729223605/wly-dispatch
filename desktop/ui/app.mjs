@@ -52,8 +52,7 @@ function save() {
   try { localStorage.setItem(storageKey, JSON.stringify(config)); } catch { /* allow execution when storage is unavailable */ }
 }
 
-function load() {
-  const saved = config.realms[currentServer];
+function load(saved = config.realms[currentServer]) {
   settings = Object.fromEntries(taskCatalog.map(({ id, options = {}, defaultChecked = false }) => [id, {
     checked: typeof saved?.[id]?.checked === 'boolean' ? saved[id].checked : defaultChecked,
     options: Object.fromEntries(Object.entries(options).map(([key, rule]) => {
@@ -96,6 +95,7 @@ function updateControls() {
   $('server').disabled = busy;
   $('select-all').disabled = busy || count === taskCatalog.length;
   $('clear-all').disabled = busy || count === 0;
+  $('restore-defaults').disabled = busy;
   for (const [id, row] of rows) {
     row.check.disabled = busy;
     row.check.checked = settings[id].checked;
@@ -547,10 +547,18 @@ function selectAll(checked) {
   updateControls();
 }
 
+function restoreDefaults() {
+  if (busy || !commitServer()) return;
+  load(null);
+  save();
+  renderTasks();
+}
+
 $('server').value = currentServer;
 $('server').addEventListener('change', commitServer);
 $('select-all').addEventListener('click', () => selectAll(true));
 $('clear-all').addEventListener('click', () => selectAll(false));
+$('restore-defaults').addEventListener('click', restoreDefaults);
 $('start').addEventListener('click', start);
 $('stop').addEventListener('click', stop);
 if (api) api.event.listen('deferred-close', () => {

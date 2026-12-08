@@ -76,8 +76,12 @@ export async function runDaily(request, { emit = () => {}, signal, lock = withRu
         try {
           result = await task.run(game, settings, message => emit({ type: 'task-progress', id: task.id, message }), signal);
         } catch (error) {
-          const fatal = error instanceof GameStateError || stateUncertain(error.message);
-          result = { ...outcome(error.message, { error: error.message }), fatal };
+          if (error.name === 'TaskUnavailableError') {
+            result = outcome(error.message, { status: 'skipped' });
+          } else {
+            const fatal = error instanceof GameStateError || stateUncertain(error.message);
+            result = { ...outcome(error.message, { error: error.message }), fatal };
+          }
         }
         if (result.error && (result.fatal || stateUncertain(result.error))) {
           reason = `「${task.name}」的操作状态需要核对。${result.error}`;

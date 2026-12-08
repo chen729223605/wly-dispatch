@@ -22,7 +22,7 @@ export const task = {
       { value: 'any', label: '不限制颜色' },
     ]),
     maxDispatches: integer('新派遣上限', 1, 10, 10),
-    maxGold: integer('刷新预算（金币）', 0, 10000, 10000),
+    maxGold: integer('刷新预算（金币）', 0, 10000, 2000),
   },
   async run(context, settings, progress) {
     const client = connectDispatch(context);
@@ -42,6 +42,7 @@ export const task = {
         },
       });
     } catch (failure) {
+      if (failure.name === 'TaskUnavailableError') throw failure;
       error = failure.message;
       fatal = failure instanceof GameStateError;
     }

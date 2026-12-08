@@ -7,7 +7,7 @@ import { runDaily, summarize, validateRequest } from '../engine/core/daily-engin
 import { taskCatalog } from '../engine/tasks/task-registry.mjs';
 import { planRefinementExchange } from '../engine/tasks/refinement-stone-exchange.mjs';
 import { assistantOutcome, trackAssistantReceipts } from '../engine/tasks/assistant.mjs';
-import { movement, outcome, withRunLock } from '../engine/core/task-kit.mjs';
+import { evaluate, movement, outcome, withRunLock } from '../engine/core/task-kit.mjs';
 
 const noLock = action => action();
 const pick = (...ids) => ({ serverId: 111, selection: ids.map(id => ({ id })) });
@@ -36,6 +36,8 @@ test('20 tasks are registered, ordered, and settings are validated', () => {
   assert.equal(taskCatalog.length, 20);
   assert.equal(taskCatalog.at(-1).id, 'vitality-rewards');
   assert.equal(new Set(taskCatalog.map(task => task.id)).size, 20);
+  assert.equal(taskCatalog.filter(task => task.defaultChecked).length, 20);
+  assert.equal(validateRequest({ serverId: 111, selection: [{ id: 'force-levy' }] })[0].settings.stopPrice, 20);
   const valid = validateRequest({ serverId: 111, selection: [
     { id: 'vitality-rewards', options: { double: false } }, { id: 'dispatch', options: { maxGold: 0 } },
     { id: 'ancient-city', options: { maxRounds: null } },
@@ -176,6 +178,25 @@ test('recoverable failure allows the next task and timeout preserves confirmed p
     assert.equal(report.status, error === '金币不足' ? 'partial' : 'failed');
     assert.deepEqual(report.results.map(result => result.id), error === '金币不足' ? ['stable', 'largess'] : ['stable']);
   }
+});
+
+test('a preflight timeout reported by the game is skipped and proceeds to the next task', async () => {
+  const game = simulated({
+    claimLoginReward() {
+      return evaluate({ async send() {
+        return { exceptionDetails: { exception: { description: 'TaskUnavailableError: 登录礼界面加载超时\n    at claimLoginReward' } } };
+      } }, 'claimLoginReward()', 19000);
+    },
+    claimSupremeGift() { return null; },
+  });
+  const report = await runDaily(pick('login-reward', 'supreme-gift'), { lock: noLock, connect: game.connect });
+  assert.equal(report.status, 'completed');
+  assert.deepEqual(report.results.map(item => [item.id, item.status]), [
+    ['login-reward', 'skipped'], ['supreme-gift', 'skipped'],
+  ]);
+  assert.equal(report.results[0].message, '登录礼界面加载超时');
+  assert.equal(report.results[0].error, undefined);
+  assert.deepEqual(game.steps, ['prepare', 'claimLoginReward', 'prepare', 'claimSupremeGift', 'close']);
 });
 
 test('requested stop waits for current task, then settles only that task', async () => {

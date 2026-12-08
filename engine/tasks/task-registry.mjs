@@ -22,4 +22,4 @@ import { task as task17 } from './vitality-rewards.mjs';
 // Register newly implemented task modules here. The desktop panel reads the same schema.
 export const tasks = [task1, task2, task3, task4, task5, task6, task7, task8, task9, task10, task11, task12, task13, task14, task15, task16, skillDungeon, forceLevy, shakeLottery, task17].sort((a, b) => a.order - b.order);
 export const taskById = new Map(tasks.map(task => [task.id, task]));
-export const taskCatalog = tasks.map(({ run, ...task }) => task);
+export const taskCatalog = tasks.map(({ run, ...task }) => ({ ...task, defaultChecked: true }));

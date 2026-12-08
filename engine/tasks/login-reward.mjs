@@ -22,7 +22,7 @@ async function claimLoginReward({ rate: preferredRate }) {
     const button = ui.getView(MENU_VIEW)?.node.getChildByName('right_top_bar_ui')
       ?.getChildByName('topMenuMask')?.getChildByName('gridLayout')?.getChildByName('btnLogin');
     if (!ui.getView(MAIN_CITY_VIEW)?.node.activeInHierarchy || !button?.activeInHierarchy) {
-      throw new Error('请先返回主城并确认右上角有登录礼入口');
+      throw Object.assign(new Error('请先返回主城并确认右上角有登录礼入口'), { name: 'TaskUnavailableError' });
     }
 
     if (!ui.getView(LOGIN_REWARD_VIEW)?.node.activeInHierarchy) ui.show(LOGIN_REWARD_VIEW);
@@ -31,7 +31,7 @@ async function claimLoginReward({ rate: preferredRate }) {
     for (;;) {
       view = ui.getView(LOGIN_REWARD_VIEW);
       if (view?.node.activeInHierarchy && view._limitDataArr.length) break;
-      if (performance.now() >= deadline) throw new Error('登录礼界面加载超时');
+      if (performance.now() >= deadline) throw Object.assign(new Error('登录礼界面加载超时'), { name: 'TaskUnavailableError' });
       await new Promise(resolve => setTimeout(resolve, 80));
     }
 

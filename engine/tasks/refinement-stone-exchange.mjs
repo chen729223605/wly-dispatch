@@ -41,7 +41,7 @@ async function exchangePoints({ quantity, product }, planExchange) {
     return view?.node.activeInHierarchy ? view : undefined;
   };
 
-  async function waitFor(check, label) {
+  async function waitFor(check, label, canSkip = false) {
     const deadline = performance.now() + 9000;
     while (performance.now() < deadline) {
       if (conn.readyState !== WebSocket.OPEN) throw new Error('游戏连接已断开');
@@ -49,7 +49,9 @@ async function exchangePoints({ quantity, product }, planExchange) {
       if (result) return result;
       await new Promise(resolve => setTimeout(resolve, 80));
     }
-    throw new Error(`${label}界面加载超时`);
+    const error = new Error(`${label}界面加载超时`);
+    if (canSkip) error.name = 'TaskUnavailableError';
+    throw error;
   }
 
   async function returnToCity() {
@@ -87,7 +89,7 @@ async function exchangePoints({ quantity, product }, planExchange) {
         if (!visible(views.MAIN_CITY_VIEW)) throw new Error('请先返回游戏主城');
         enteredMarket = true;
         if (!visible(views.BUILD_LEVEL_UP_VIEW, MARKET)) account.role.mainCity.showBuildLevelView(MARKET);
-        const market = await waitFor(() => visible(views.BUILD_LEVEL_UP_VIEW, MARKET), '市场');
+        const market = await waitFor(() => visible(views.BUILD_LEVEL_UP_VIEW, MARKET), '市场', true);
         const option = market._mainCityDialogCfg?.Item.find(item => item.default === MOUDLE_MARKET);
         if (!option || account.role.level < option.lvlLimit) throw new Error('市场入口不可用');
         market._onClick(option);
@@ -97,13 +99,13 @@ async function exchangePoints({ quantity, product }, planExchange) {
       menu = await waitFor(() => {
         const view = visible(views.COMMON_VIEW, MODULE_EXCHANGE_CREDIT);
         return view?._menuBtnMap?.has(MODULE_EXCHANGE_CREDIT) ? view : undefined;
-      }, '市场');
+      }, '市场', true);
       if (menu._requestedMenuId !== MODULE_EXCHANGE_CREDIT) menu._onBtnClick(MODULE_EXCHANGE_CREDIT);
       const shop = await waitFor(() => {
         const node = menu._menuViewMap.get(MODULE_EXCHANGE_CREDIT);
         const view = node?.getComponent(ExchangeShop);
         return node?.activeInHierarchy && view?._integralReady && view._exchangedGeneralReady ? view : undefined;
-      }, '积分兑换');
+      }, '积分兑换', true);
 
       const { id, type, price, name, units, named } = product;
       const oneTime = type === 7;
@@ -187,7 +189,8 @@ async function exchangePoints({ quantity, product }, planExchange) {
         awarded += units;
       }
     } catch (error) {
-      operationError = error.message;
+      if (error.name === 'TaskUnavailableError') reason = error.message;
+      else operationError = error.message;
     } finally {
       try {
         if (enteredMarket) await returnToCity();

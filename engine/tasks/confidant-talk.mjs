@@ -30,10 +30,10 @@ async function talkToConfidant({ rounds }) {
       if (result) return result;
       await new Promise(resolve => setTimeout(resolve, 80));
     }
-    throw new Error(`${label}加载超时`);
+    throw Object.assign(new Error(`${label}加载超时`), { name: 'TaskUnavailableError' });
   }
 
-  function exchange(response, send, matches = () => true) {
+  function exchange(response, send, matches = () => true, initialRead = false) {
     return new Promise((resolve, reject) => {
       const listener = `wly-confidant-${crypto.randomUUID()}`;
       const cleanup = () => {
@@ -42,7 +42,9 @@ async function talkToConfidant({ rounds }) {
       };
       const timeout = setTimeout(() => {
         cleanup();
-        reject(new Error('等待知己回执超时，请先查看今日谈话次数'));
+        const error = new Error(initialRead ? '知己谈话次数加载超时' : '等待知己回执超时，请先查看今日谈话次数');
+        if (initialRead) error.name = 'TaskUnavailableError';
+        reject(error);
       }, 5500);
       conn.on(response, receipt => {
         if (!matches(receipt)) return;
@@ -71,9 +73,9 @@ async function talkToConfidant({ rounds }) {
       return current?._confidantHeadNode && current;
     }, '寻访界面');
 
-    const readState = () => exchange(protocol.S_2_C_CONFIDANT_INFO,
-      () => conn.send(protocol.C_2_S_CONFIDANT_INFO, {}));
-    const before = await readState();
+    const readState = (initialRead = false) => exchange(protocol.S_2_C_CONFIDANT_INFO,
+      () => conn.send(protocol.C_2_S_CONFIDANT_INFO, {}), undefined, initialRead);
+    const before = await readState(true);
     if (!Number.isSafeInteger(before.talkNum) || before.talkNum < 0 || confidant.talkNum !== before.talkNum) {
       throw new Error('无法核实今日谈话次数');
     }
@@ -90,7 +92,7 @@ async function talkToConfidant({ rounds }) {
     const selected = [...confidant.confidantsMap.values()]
       .filter(person => Number.isSafeInteger(person.dearLv) && person.dearLv < maxLevel)
       .sort((left, right) => right.dearLv - left.dearLv || left.id - right.id)[0];
-    if (!selected) throw new Error('没有低于 200 级的知己');
+    if (!selected) throw Object.assign(new Error('没有低于 200 级的知己'), { name: 'TaskUnavailableError' });
 
     const personal = await exchange(protocol.S_2_C_CONFIDANT_PERSONAL_INFO,
       () => confidant.getPersonalInfo(selected.id), reply => reply.npcId === selected.id);

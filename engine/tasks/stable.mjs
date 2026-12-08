@@ -37,7 +37,7 @@ async function runStableInteractions({ rounds, until300 }, { viewTimeout, receip
     return undefined;
   }
 
-  function exchange(request, response, payload = {}, matches = () => true) {
+  function exchange(request, response, payload = {}, matches = () => true, initialRead = false) {
     return new Promise((resolve, reject) => {
       const listener = `wly-stable-${crypto.randomUUID()}`;
       const cleanup = () => {
@@ -46,7 +46,9 @@ async function runStableInteractions({ rounds, until300 }, { viewTimeout, receip
       };
       const timeout = setTimeout(() => {
         cleanup();
-        reject(new Error('等待马场服务器回执超时，请先查看互动次数'));
+        const error = new Error(initialRead ? '马场互动次数加载超时' : '等待马场服务器回执超时，请先查看互动次数');
+        if (initialRead) error.name = 'TaskUnavailableError';
+        reject(error);
       }, receiptTimeout);
       conn.on(response, receipt => {
         if (!matches(receipt)) return;
@@ -74,8 +76,9 @@ async function runStableInteractions({ rounds, until300 }, { viewTimeout, receip
     const ready = view => view._horseData && view._rushBtn && stable.isHorseInfoReady;
     const view = await waitForView(views.STABLE_VIEW, ready);
     if (!view) return { loadTimeout: '马场' };
-    const readState = () => exchange(protocol.C_2_S_HORSE_INFO, protocol.S_2_C_HORSE_INFO);
-    const before = await readState();
+    const readState = (initialRead = false) => exchange(protocol.C_2_S_HORSE_INFO, protocol.S_2_C_HORSE_INFO,
+      undefined, undefined, initialRead);
+    const before = await readState(true);
     const canInteract = horse => horse?.isTrain && !horse.isMaxStar;
     const completed = [];
     let selectedBlood = view._horseData.blood;
@@ -153,7 +156,7 @@ export const task = {
   id: 'stable', name: '马场互动', order: 20,
   maySpendGold: true,
   description: '开启后用完免费次数，再付费互动至下一次达到 300 金币档。关掉后只用免费次数，受下方上限限制。',
-  options: { rounds: integer('免费互动上限（关闭 300 金时）', 1, 3, 3), until300: toggle('互动到 300 金') },
+  options: { rounds: integer('免费互动上限（关闭 300 金时）', 1, 3, 3), until300: toggle('互动到 300 金', false) },
   async run(context, settings, progress = () => {}) {
     progress('马场互动 · 正在加载马场并核对互动次数…');
     // Paid mode can process many rounds, with a separate receipt timeout on each request.

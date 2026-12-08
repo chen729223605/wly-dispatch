@@ -61,7 +61,9 @@ async function gameRequest(action, input, chooseGenerals, matchesColor) {
       }
       const timer = setTimeout(() => {
         cleanup();
-        reject(new Error('等待游戏返回超时，请先检查当前任务状态'));
+        const error = new Error(action === 'read' ? '派遣任务列表加载超时' : '等待游戏返回超时，请先检查当前任务状态');
+        if (action === 'read') error.name = 'TaskUnavailableError';
+        reject(error);
       }, 6500);
       if (isList) conn.on(listBegin, () => { began = true; }, key);
       conn.on(response, value => {
@@ -129,7 +131,7 @@ async function gameRequest(action, input, chooseGenerals, matchesColor) {
 
       const deadline = performance.now() + 12000;
       while (!dispatchReady()) {
-        if (performance.now() >= deadline) throw new Error('军事府派遣界面加载超时');
+        if (performance.now() >= deadline) throw Object.assign(new Error('军事府派遣界面加载超时'), { name: 'TaskUnavailableError' });
         await new Promise(resolve => setTimeout(resolve, 100));
       }
       return;

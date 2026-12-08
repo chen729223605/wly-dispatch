@@ -25,10 +25,10 @@ async function runDelegation({ maxRounds }) {
       if (result) return result;
       await new Promise(resolve => setTimeout(resolve, 80));
     }
-    throw new Error(`${label}加载超时`);
+    throw Object.assign(new Error(`${label}加载超时`), { name: 'TaskUnavailableError' });
   }
 
-  function exchange(response, send) {
+  function exchange(response, send, initialRead = false) {
     return new Promise((resolve, reject) => {
       const listener = `wly-delegation-${crypto.randomUUID()}`;
       const cleanup = () => {
@@ -37,7 +37,9 @@ async function runDelegation({ maxRounds }) {
       };
       const timeout = setTimeout(() => {
         cleanup();
-        reject(new Error('等待委派回执超时，请先核对今日次数'));
+        const error = new Error(initialRead ? '普通委派次数加载超时' : '等待委派回执超时，请先核对今日次数');
+        if (initialRead) error.name = 'TaskUnavailableError';
+        reject(error);
       }, 5500);
       conn.on(response, receipt => {
         cleanup();
@@ -71,9 +73,9 @@ async function runDelegation({ maxRounds }) {
       const panel = node?.getComponentInChildren(AppointSilver);
       return panel?.node.activeInHierarchy && panel._type === BT_SILVER && panel;
     }, '普通委派');
-    const readState = () => exchange(protocol.S_2_C_LOAD_APPOINT_INFO,
-      () => conn.send(protocol.C_2_S_LOAD_APPOINT_INFO, {}));
-    const before = await readState();
+    const readState = (initialRead = false) => exchange(protocol.S_2_C_LOAD_APPOINT_INFO,
+      () => conn.send(protocol.C_2_S_LOAD_APPOINT_INFO, {}), initialRead);
+    const before = await readState(true);
     if (!Number.isSafeInteger(before.buy_num) || before.buy_num < 0) throw new Error('无法读取今日普通委派次数');
 
     if (appoint.buyNum !== before.buy_num) throw new Error('今日普通委派次数与服务器记录不符');

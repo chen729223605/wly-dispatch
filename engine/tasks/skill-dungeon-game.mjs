@@ -60,8 +60,9 @@ async function skillAction({ action, catalog, target, expected, expectedState, p
         const view = currentMap();
         return entryReceipt && role.campaign.curPassNpcAry === entryReceipt.npc_id_ary &&
           view?._curId === instanceId && view._template?.campaign_data?.Object && view._npcNodeMap?.size && view;
-      }, '技能本地图加载');
+      });
     } finally { conn.off(Protocol.S_2_C_ACTIVITY_INSTANCE_INFO, entryListener); }
+    if (!map) return { reason: '技能本地图加载超时，已跳过。' };
     if (map._template.type !== CampaignTypeEnum.SKILL_ACTIVITY) throw new Error('打开的地图与技能本不符');
     const npcs = Object.values(map._template.campaign_data.Object);
     const ordered = [];
@@ -141,13 +142,19 @@ async function skillAction({ action, catalog, target, expected, expectedState, p
         '关闭上一个技能本详情');
     }
     // The local campaign pass list may be stale; trust the NPC detail response below.
-    const node = await waitFor(() => map._npcNodeMap.get(npcId)?.activeInHierarchy && map._npcNodeMap.get(npcId), '技能本 NPC 加载');
+    const node = await waitFor(() => {
+      if (currentMap() !== map) throw new Error('技能本地图状态与预期不符');
+      const candidate = map._npcNodeMap.get(npcId);
+      return candidate?.activeInHierarchy && candidate;
+    });
+    if (!node) return { reason: '技能本 NPC 未解锁或未显示' };
     const troop = node.getComponents(cc.Component).find(component => component.template?.ident === npcId);
     if (!troop) throw new Error('无法核实技能本 NPC');
     ui.show(views.PRE_FIGHT_VIEW, null, null, instanceId, troop.template, troop.troopInfo, troop.state);
-    const view = await waitFor(() => pane()?._npcInfo?.ident === npcId && matches(pane()._data) && pane(), '技能本 NPC 次数加载');
-    const current = state(view._data);
+    const view = await waitFor(() => pane()?._npcInfo?.ident === npcId && matches(pane()._data) && pane());
+    if (!view) return { reason: '技能本 NPC 次数加载超时' };
     if (!view._data.is_pass) return { reason: '尚未通关' };
+    const current = state(view._data);
     if (current.left > 0 && !view._mopUpBtn?.activeInHierarchy) return { reason: '当前没有扫荡入口' };
     if (current.left === 0 && current.resets < current.maxReset && !view._resetBtn?.activeInHierarchy) {
       return { reason: '当前没有重置入口' };

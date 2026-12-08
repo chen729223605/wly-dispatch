@@ -117,8 +117,11 @@ export async function evaluate(session, expression, timeout) {
   }
   if (response.exceptionDetails) {
     const detail = response.exceptionDetails;
-    const message = detail.exception?.description?.split('\n')[0]?.replace(/^\w*Error: /, '') || detail.text || '游戏脚本无法执行';
-    throw new Error(message);
+    const description = detail.exception?.description?.split('\n')[0];
+    const message = description?.replace(/^\w*Error: /, '') || detail.text || '游戏脚本无法执行';
+    const error = new Error(message);
+    if (description?.startsWith('TaskUnavailableError: ')) error.name = 'TaskUnavailableError';
+    throw error;
   }
   return response.result.value;
 }
@@ -183,6 +186,10 @@ export async function runStandalone(task, options = {}, special) {
       } finally { context.close(); }
     });
   } catch (error) {
+    if (error.name === 'TaskUnavailableError') {
+      printOutcome(outcome(error.message, { status: 'skipped' }));
+      return;
+    }
     console.error(`已停止。${error.message}`);
     process.exitCode = 1;
   }

@@ -43,7 +43,7 @@ async function sweepAncientCity(settings, plan, readCounts) {
     return view?.node.activeInHierarchy ? view : undefined;
   };
 
-  async function waitFor(check, label) {
+  async function waitFor(check, label, canSkip = false) {
     const deadline = performance.now() + 15000;
     while (performance.now() < deadline) {
       if (conn.readyState !== WebSocket.OPEN) throw new Error('游戏连接已断开');
@@ -51,7 +51,9 @@ async function sweepAncientCity(settings, plan, readCounts) {
       if (result) return result;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    throw new Error(`${label}超时`);
+    const error = new Error(`${label}超时`);
+    if (canSkip) error.name = 'TaskUnavailableError';
+    throw error;
   }
 
   function readAttempts() {
@@ -133,15 +135,15 @@ async function sweepAncientCity(settings, plan, readCounts) {
         const DailyItem = requireModule('DailyActivityItemView').default;
         const item = await waitFor(() => visible(dailyView)?.node.getComponentsInChildren(DailyItem)
           .find(candidate => candidate.node.activeInHierarchy && candidate._config?.prefab === views.ANCIENT_CITY),
-        '查找日常里的古城探秘');
-        if (account.role.level < item._config.openLevel) throw new Error('当前角色尚未解锁古城探秘');
+        '查找日常里的古城探秘', true);
+        if (account.role.level < item._config.openLevel) throw Object.assign(new Error('当前角色尚未解锁古城探秘'), { name: 'TaskUnavailableError' });
         item._goPage();
       } else ancient.msg.enterReq();
 
       cityView = await waitFor(() => {
         const view = visible(views.ANCIENT_CITY);
         return view?._isFirst && view._passItems?.length && fresh && ancient.enterData === fresh && view;
-      }, '加载古城和服务器次数');
+      }, '加载古城和服务器次数', true);
     } finally { conn.off(Protocol.S_2_C_ANCIENT_CITY_ENTER, entryListener); }
 
     async function leaveAncientCity() {
@@ -163,7 +165,7 @@ async function sweepAncientCity(settings, plan, readCounts) {
       return { completed: 0, planned: 0, reason, purchase };
     }
     if (account.role.level < 200 && account.role.vipLevel < 6) {
-      throw new Error('连续扫荡需要角色 200 级或 VIP 6');
+      throw Object.assign(new Error('连续扫荡需要角色 200 级或 VIP 6'), { name: 'TaskUnavailableError' });
     }
 
     const PassItem = requireModule('AncientCityPassItem').default;
@@ -178,7 +180,7 @@ async function sweepAncientCity(settings, plan, readCounts) {
     });
     candidates.sort((a, b) => b.level - a.level || b.item.ident - a.item.ident);
     const selected = candidates[0];
-    if (!selected) throw new Error('当前没有可连续扫荡的古城');
+    if (!selected) throw Object.assign(new Error('当前没有可连续扫荡的古城'), { name: 'TaskUnavailableError' });
 
     const { item, node, name, level } = selected;
     const page = cityView._pageView.getPages().indexOf(node.parent);
@@ -186,7 +188,7 @@ async function sweepAncientCity(settings, plan, readCounts) {
     cityView.onPassCityClick(item.ident);
     if (ancient.curCityId !== item.ident || !item.isExploreShow()) throw new Error(`无法选中「${name}」`);
     item.onOneKeyExploreClick();
-    const setup = await waitFor(() => visible(views.ANCIENT_CITY_ONEKEY), '加载连续扫荡');
+    const setup = await waitFor(() => visible(views.ANCIENT_CITY_ONEKEY), '加载连续扫荡', true);
     const current = readAttempts();
     if (current.used !== initial.used || current.purchased !== initial.purchased || current.left !== initial.left) {
       throw new Error('古城次数已变化，请重新运行');

@@ -93,7 +93,7 @@ async function runGameAssistant(trackReceipts) {
       const listener = `wly-assistant-status-${crypto.randomUUID()}`;
       const timer = setTimeout(() => {
         conn.off(response, listener);
-        reject(new Error('等待小秘书任务状态超时'));
+        reject(Object.assign(new Error('等待小秘书任务状态超时'), { name: 'TaskUnavailableError' }));
       }, 5500);
       conn.on(response, reply => {
         clearTimeout(timer);
@@ -116,7 +116,7 @@ async function runGameAssistant(trackReceipts) {
       const panel = ui.getView(ASSISTANT_VIEW);
       return panel?.node.activeInHierarchy && panel._limitInfoMap && assistant.checkIsLoadFinish() && panel;
     }, 7000);
-    if (!view) throw new Error('小秘书界面加载超时');
+    if (!view) throw Object.assign(new Error('小秘书界面加载超时'), { name: 'TaskUnavailableError' });
 
     const items = view._showDataArr;
     const uniqueRows = () => {
@@ -124,10 +124,10 @@ async function runGameAssistant(trackReceipts) {
       const ids = new Set(rows.map(row => row?.ident));
       return rows.length === items.length && ids.size === items.length && items.every(item => ids.has(item.ident)) ? rows : undefined;
     };
-    if (!await waitFor(uniqueRows, 5000)) throw new Error('小秘书任务列表加载不完整');
+    if (!await waitFor(uniqueRows, 5000)) throw Object.assign(new Error('小秘书任务列表加载不完整'), { name: 'TaskUnavailableError' });
     const statusBefore = await readAvailability(items);
     const rows = await waitFor(uniqueRows, 5000);
-    if (!rows) throw new Error('小秘书任务列表加载不完整');
+    if (!rows) throw Object.assign(new Error('小秘书任务列表加载不完整'), { name: 'TaskUnavailableError' });
     const runnable = rows.some(row => row.ident !== 40 && row.isOpen &&
       row.itemData.level <= role.level && statusBefore.get(row.ident) === 0);
     if (!runnable) return { clicked: false };

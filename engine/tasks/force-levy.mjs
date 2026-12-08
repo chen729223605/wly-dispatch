@@ -54,7 +54,9 @@ async function levyAction(action, expected, popularityLimit) {
       await new Promise(resolve => setTimeout(resolve, 30));
     }
     timing.waits.push({ label: message, elapsedMs: Math.round(performance.now() - started), polls });
-    throw new Error(message);
+    const error = new Error(message);
+    if (action === 'open') error.name = 'TaskUnavailableError';
+    throw error;
   }
   if (action === 'open') {
     const { BuildEnum } = req('BuildEnum');
@@ -231,14 +233,17 @@ export async function playForceLevy({ stopPrice, budget }, game, { progress = ()
       if (reply.error) throw new Error(reply.error);
       state = reply.next;
     }
-  } catch (failure) { error = failure.message; }
+  } catch (failure) {
+    if (failure.name === 'TaskUnavailableError') reason = failure.message;
+    else error = failure.message;
+  }
   const details = [];
   if (amount(startPopularity) && amount(endPopularity)) {
     details.push('处理征收事件 ' + events + ' 个 · 民心 ' + startPopularity + ' → ' + endPopularity + '/' + maxPopularity);
   }
   if (reason) details.push(reason);
   return {
-    ...outcome(`强征 ${completed} 次，已确认花费 ${spent} 金币。`, {
+    ...outcome(!error && !completed && !events && reason ? `强征已跳过：${reason}。` : `强征 ${completed} 次，已确认花费 ${spent} 金币。`, {
       status: error ? (completed || events ? 'partial' : 'failed') : (completed || events ? 'completed' : 'skipped'),
       completed, error, details, unverified: [...unverified],
       movements: [movement('gold', 'spent', spent), movement('silver', 'earned', silver), movement('gold', 'earned', goldEarned)],
@@ -250,7 +255,7 @@ export async function playForceLevy({ stopPrice, budget }, game, { progress = ()
 export const task = {
   id: 'force-levy', name: '强征', order: 75, defaultChecked: true, maySpendGold: true, stopAfterAction: '当前强征结算后停止。',
   description: '民心未满时优先处理征收事件，每次选择第一项。下一次强征价格达到设定值就结束日常强征。',
-  options: { stopPrice: integer('单次停止价格（金币）', 2, 50, 50) },
+  options: { stopPrice: integer('单次停止价格（金币）', 2, 50, 20) },
   continuousBudget,
   async run(context, settings, progress, signal) {
     const result = await playForceLevy(settings, {

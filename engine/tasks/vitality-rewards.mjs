@@ -27,10 +27,10 @@ async function collectVitalityRewards({ double, chests, sign }) {
       if (node?.activeInHierarchy && view?._info && view._contentList) return view;
       await new Promise(resolve => setTimeout(resolve, 80));
     }
-    throw new Error('活跃界面加载超时');
+    throw Object.assign(new Error('活跃界面加载超时'), { name: 'TaskUnavailableError' });
   }
 
-  function exchange(response, send, matches = () => true) {
+  function exchange(response, send, matches = () => true, initialRead = false) {
     return new Promise((resolve, reject) => {
       const id = `wly-vitality-${crypto.randomUUID()}`;
       const cleanup = () => {
@@ -39,7 +39,9 @@ async function collectVitalityRewards({ double, chests, sign }) {
       };
       const timer = setTimeout(() => {
         cleanup();
-        reject(new Error('等待活跃状态更新超时，请查看游戏内领取状态'));
+        const error = new Error(initialRead ? '活跃奖励状态加载超时' : '等待活跃状态更新超时，请查看游戏内领取状态');
+        if (initialRead) error.name = 'TaskUnavailableError';
+        reject(error);
       }, 5500);
       conn.on(response, reply => {
         if (!matches(reply)) return;
@@ -55,8 +57,8 @@ async function collectVitalityRewards({ double, chests, sign }) {
     });
   }
 
-  const readState = (matches) => exchange(protocol.S_2_C_VITALITY_INFO,
-    () => conn.send(protocol.C_2_S_VITALITY_LOAD, {}), matches);
+  const readState = (matches, initialRead = false) => exchange(protocol.S_2_C_VITALITY_INFO,
+    () => conn.send(protocol.C_2_S_VITALITY_LOAD, {}), matches, initialRead);
   const isTaken = (state, index) => Boolean(state.rewardTaken & (1 << index));
 
   return navigator.locks.request('wly-vitality-rewards', { ifAvailable: true }, async lock => {
@@ -67,7 +69,7 @@ async function collectVitalityRewards({ double, chests, sign }) {
       ui.show(COMMON_VIEW, null, null, MODULE_VITALITY, group.menusId);
     }
     const view = await waitForView();
-    let state = await readState();
+    let state = await readState(undefined, true);
 
     if (double && state.selectDouble !== 1) {
       const reply = await exchange(protocol.S_2_C_TASK_SELECT_DOUBLE_REWARD, () => view.checkBoxClick());

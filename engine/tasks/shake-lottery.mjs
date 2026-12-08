@@ -15,7 +15,7 @@ async function shakeFreeDraws() {
     const view = ui.getView(id);
     return view?.node.activeInHierarchy ? view : undefined;
   };
-  async function waitFor(probe, label) {
+  async function waitFor(probe, label, canSkip = false) {
     const deadline = performance.now() + 25000;
     while (performance.now() < deadline) {
       if (conn.readyState !== WebSocket.OPEN) throw new Error('摇摇乐期间游戏连接已断开');
@@ -23,7 +23,9 @@ async function shakeFreeDraws() {
       if (value) return value;
       await new Promise(resolve => setTimeout(resolve, 80));
     }
-    throw new Error(`${label}超时`);
+    const error = new Error(`${label}超时`);
+    if (canSkip) error.name = 'TaskUnavailableError';
+    throw error;
   }
   const entrance = visible(views.MENU_VIEW)?.node.getChildByName('right_top_bar_ui');
   const grid = entrance?.getChildByName('topMenuMask')?.getChildByName('gridLayout');
@@ -52,7 +54,7 @@ async function shakeFreeDraws() {
     const pane = await waitFor(() => {
       const view = visible(views.ACTIVITY_YAOYOALE);
       return info && view?._yaoyaoleInfo === info && view._btnOneKeyYao && view;
-    }, '摇摇乐界面加载');
+    }, '摇摇乐界面加载', true);
     const { free_times: limit, times } = info;
     if (!Number.isSafeInteger(limit) || limit < 0 || limit > 3 || !Number.isSafeInteger(times) || times < 0) {
       throw new Error('摇摇乐免费次数与预期不符');

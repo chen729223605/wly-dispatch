@@ -27,7 +27,7 @@ async function upgradeTrainingGeneral({ rounds }) {
       if (value) return value;
       await new Promise(resolve => setTimeout(resolve, 80));
     }
-    throw new Error(`${label}加载超时`);
+    throw Object.assign(new Error(`${label}加载超时`), { name: 'TaskUnavailableError' });
   }
 
   const inTraining = general => general?.train_time > 0 && general.train_time !== GENERAL_MAX_VALUE_ID;
@@ -86,7 +86,7 @@ async function upgradeTrainingGeneral({ rounds }) {
     }, '武将训练');
 
     const candidates = role.general.allGenerals.filter(general => canUpgrade(general) && general.level + rounds <= role.level);
-    if (!candidates.length) throw new Error('没有正在训练且还能升 5 级的武将');
+    if (!candidates.length) throw Object.assign(new Error('没有正在训练且还能升 5 级的武将'), { name: 'TaskUnavailableError' });
     const candidateIds = new Set(candidates.map(general => general.id));
     const head = await waitFor(() => list.content.children.map(node => node.getComponent(GeneralHeadItem))
       .find(item => item?.node.activeInHierarchy && candidateIds.has(item.generlData?.id)), '可升级的武将头像');

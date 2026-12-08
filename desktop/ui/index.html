@@ -20,7 +20,14 @@
   </header>
   <main class="workspace">
     <section class="panel task-panel" aria-labelledby="task-heading">
-      <div class="panel-heading"><div><h2 id="task-heading">日常任务</h2><p id="selection-count"></p></div><div class="selection-actions"><button type="button" id="select-all">全选</button><button type="button" id="clear-all">清空</button></div></div>
+      <div class="panel-heading">
+        <div><h2 id="task-heading">日常任务</h2><p id="selection-count"></p></div>
+        <div class="selection-actions">
+          <button type="button" id="select-all">全选</button>
+          <button type="button" id="clear-all">清空</button>
+          <button type="button" id="restore-defaults" title="用软件内置默认值替换当前区服的勾选和参数">恢复默认</button>
+        </div>
+      </div>
       <div id="tasks" class="tasks"></div>
     </section>
     <section class="panel run-panel" aria-labelledby="report-heading">

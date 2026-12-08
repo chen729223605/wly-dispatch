@@ -29,7 +29,7 @@ async function refreshShopOnce() {
       if (result) return result;
       await new Promise(resolve => setTimeout(resolve, 80));
     }
-    throw new Error(`${label}界面加载超时`);
+    throw Object.assign(new Error(`${label}界面加载超时`), { name: 'TaskUnavailableError' });
   }
 
   function requestShopInfo(request, matches = () => true) {
@@ -42,7 +42,10 @@ async function refreshShopOnce() {
       };
       const timeout = setTimeout(() => {
         cleanup();
-        reject(new Error('等待商城回执超时，请先检查刷新次数'));
+        const initialRead = request === protocol.C_2_S_SHOP_ITEM_INFO;
+        const error = new Error(initialRead ? '商城刷新次数加载超时' : '等待商城回执超时，请先检查刷新次数');
+        if (initialRead) error.name = 'TaskUnavailableError';
+        reject(error);
       }, 5500);
       conn.on(response, info => {
         if (!matches(info)) return;
@@ -67,7 +70,7 @@ async function refreshShopOnce() {
       const market = await waitFor(() => visible(views.BUILD_LEVEL_UP_VIEW, MARKET), '市场');
       const shopOption = market._mainCityDialogCfg?.Item.find(item =>
         item.menusId?.split(',').some(id => Number(id) === refreshTab));
-      if (!shopOption || account.role.level < shopOption.lvlLimit) throw new Error('商铺入口不可用');
+      if (!shopOption || account.role.level < shopOption.lvlLimit) throw Object.assign(new Error('商铺入口不可用'), { name: 'TaskUnavailableError' });
       market._onClick(shopOption);
     }
 
@@ -101,7 +104,7 @@ export const task = {
   id: 'shop-refresh', name: '商城刷新', order: 30,
   maySpendGold: true,
   async run(context) {
-    const { before, after, price, goldChange } = await context.evaluate(refreshShopOnce, [], 27000);
+    const { before, after, price, goldChange } = await context.evaluate(refreshShopOnce, [], 37000);
     return outcome(`商城刷新 1 次，今日 ${before} → ${after}。`, { completed: 1, requested: 1,
       movements: goldChange === price ? [movement('gold', 'spent', price)] : [],
       unverified: goldChange === price ? [] : ['金币支出'],

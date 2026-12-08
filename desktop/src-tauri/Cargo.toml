@@ -1,6 +1,6 @@
 [package]
 name = "wly-dispatch"
-version = "1.3.10"
+version = "1.3.11"
 description = "卧龙吟日常助手"
 edition = "2021"
 

@@ -132,7 +132,7 @@ test('horse UI timeout before interaction skips the task and resumes after retur
 });
 
 test('a missing paid interaction receipt still stops the run without resending', async () => {
-  const { report, interactions, otherTasks } = await simulateStable({ receiptDelay: Infinity, prices: [20] });
+  const { report, interactions, otherTasks } = await simulateStable({ receiptDelay: Infinity, prices: [20], until300: true });
   assert.equal(report.status, 'failed');
   assert.match(report.reason, /服务器回执超时/);
   assert.equal(interactions, 1);
@@ -147,15 +147,15 @@ test('other tasks cannot run when the city does not recover after a horse UI tim
   assert.equal(otherTasks, 0);
 });
 
-test('horse interaction defaults to paid tiers below 300 and resumes from the current server count', async () => {
-  const { report, interactions } = await simulateStable({ prices: [0, 20, 100, 300], startCount: 1 });
+test('enabled paid horse interaction resumes below 300 from the current server count', async () => {
+  const { report, interactions } = await simulateStable({ prices: [0, 20, 100, 300], startCount: 1, until300: true });
   assert.equal(interactions, 2);
   assert.equal(report.summary.spent, 120);
   assert.match(report.results[0].details.join(' '), /达到 300 金币/);
 });
 
 test('enabled horse interaction uses all free rounds before starting paid tiers', async () => {
-  const { report, interactions } = await simulateStable({ prices: [0, 0, 50, 300], rounds: 1 });
+  const { report, interactions } = await simulateStable({ prices: [0, 0, 50, 300], rounds: 1, until300: true });
   assert.equal(interactions, 3);
   assert.equal(report.summary.spent, 50);
 });
@@ -164,10 +164,10 @@ test('horse interaction keeps the free cap and stops before the 300 tier even wi
   const free = await simulateStable({ prices: [0, 0, 20], until300: false });
   assert.equal(free.interactions, 1);
   assert.equal(free.report.summary.spent, 0);
-  const disabled = await simulateStable({ prices: [0, 20], until300: false });
+  const disabled = await simulateStable({ prices: [0, 20], rounds: 3 });
   assert.equal(disabled.interactions, 1);
   assert.equal(disabled.report.summary.spent, 0);
-  const discounted = await simulateStable({ prices: [0, 250, 300, 300], discount: 0.8 });
+  const discounted = await simulateStable({ prices: [0, 250, 300, 300], discount: 0.8, until300: true });
   assert.equal(discounted.interactions, 2);
   assert.equal(discounted.report.summary.spent, 200);
 });

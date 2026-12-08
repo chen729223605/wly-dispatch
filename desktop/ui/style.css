@@ -105,6 +105,7 @@ button { border: 1px solid transparent; border-radius: 8px; padding: 8px 12px; c
   .run-controls { flex-wrap: wrap; }
   .workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 12px; gap: 10px; }
   .panel-heading { padding-inline: 12px; }
+  .task-panel > .panel-heading, .selection-actions { flex-wrap: wrap; }
   .metrics { padding-inline: 10px; gap: 4px; }
   .metric { padding-inline: 5px; }
 }

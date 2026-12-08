@@ -3,7 +3,7 @@ import test from 'node:test';
 import { playSkillDungeon, skillBooks, task } from '../engine/tasks/skill-dungeon.mjs';
 import { runInNewContext } from 'node:vm';
 import { skillDungeonGame } from '../engine/tasks/skill-dungeon-game.mjs';
-import { validateRequest, summarize } from '../engine/core/daily-engine.mjs';
+import { runDaily, validateRequest, summarize } from '../engine/core/daily-engine.mjs';
 
 function mockDungeon(states, overrides = {}) {
   const calls = [];
@@ -119,6 +119,55 @@ test('empty and locked selections do not claim a sweep or charge', async () => {
   assert.match(result.details[0], /尚未通关/);
   assert.match(result.details[1], /军令不足/);
   assert.equal(result.movements.length, 0);
+});
+
+test('an unavailable skill NPC reports a skip and the daily queue reaches vitality rewards', async () => {
+  const npc = { ident: 2147, qtyLimit: 3, Reward: [{ costType: 53, value: 17 }] };
+  const map = {
+    node: { activeInHierarchy: true }, _curId: 147, _npcNodeMap: new Map(),
+    _template: { type: 5, campaign_data: { Object: { [npc.ident]: npc } } },
+  };
+  const modules = {
+    ViewEnum: { ViewModule: { CAMPAIGN_VIEW: 'map' } },
+    UIManager: { UIManager: { instance: { getView: id => id === 'map' ? map : undefined } } },
+    Connection: { default: { get: () => ({ readyState: 1 }) } },
+    Account: { default: { get: () => ({ role: {} }) } },
+    ProtocolBase: { Protocol: {} },
+    CampaignEnum: { CampaignTypeEnum: { SKILL_ACTIVITY: 5 } },
+    TypeEnum: { REWARD_GOODS_TYPE: { SKILL_CARD: 53 } },
+  };
+  let clock = 0;
+  const actions = [];
+  const progress = [];
+  const context = {
+    prepare() { actions.push('city'); },
+    snapshot: () => ({ gold: 500 }),
+    close() {},
+    evaluate(fn, args) {
+      if (fn.name === 'collectVitalityRewards') {
+        actions.push('vitality');
+        return { tasks: 0, chests: [{}], sign: '已领取', credit: 50, errors: [], goldSpent: 0 };
+      }
+      const { action } = args[0];
+      actions.push(action);
+      if (action === 'open') return { books: [{ id: 17, npcId: npc.ident, instanceId: 147 }] };
+      assert.equal(action, 'select');
+      return runInNewContext(`(${fn.toString()})(...args)`, {
+        args, window: { __require: id => modules[id] }, WebSocket: { OPEN: 1 },
+        performance: { now: () => clock },
+        setTimeout: (callback, ms) => { clock += ms; queueMicrotask(callback); },
+      });
+    },
+  };
+  const result = await runDaily({ serverId: 41, selection: [{ id: task.id }, { id: 'vitality-rewards' }] }, {
+    lock: callback => callback(), connect: () => context,
+    emit: event => { if (event.type === 'task-progress') progress.push(event.message); },
+  });
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.results.map(entry => [entry.id, entry.status]), [[task.id, 'skipped'], ['vitality-rewards', 'completed']]);
+  assert.match(result.results[0].message, /万能技能书.*NPC 未解锁或未显示/);
+  assert.ok(progress.some(message => /NPC 未解锁或未显示/.test(message)));
+  assert.deepEqual(actions, ['city', 'open', 'select', 'city', 'city', 'vitality']);
 });
 
 

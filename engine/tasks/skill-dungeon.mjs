@@ -41,7 +41,11 @@ export async function playSkillDungeon(settings, game, { signal, progress = () =
     entries.push(entry);
     try {
       let state = await game.select(id);
-      if (state.reason) { entry.reason = state.reason; continue; }
+      if (state.reason) {
+        entry.reason = state.reason;
+        progress(`${book.name} · 已跳过：${state.reason}`);
+        continue;
+      }
       // Each reset can only follow an exhausted batch. A zero balance also exhausts the current batch.
       const prior = state.resets + Number(state.left === 0);
       const remaining = settings.rounds === 'limit' ? maxRounds : Math.max(0, settings.rounds - prior);
@@ -145,8 +149,11 @@ export async function playSkillDungeon(settings, game, { signal, progress = () =
     const cap = entry.cap && entry.reason !== '达到 VIP 次数上限' ? '达到 VIP 次数上限' : '';
     return [entry.book, dailyCounts(entry), counts, drops, entry.reason, cap].filter(Boolean).join(' · ');
   });
+  const message = !error && !completed && entries[0]?.reason
+    ? `技能本已跳过：${entries[0].book} · ${entries[0].reason}。`
+    : `技能本完成 ${completed}/${requested} 轮扫荡。`;
   return {
-    ...outcome(`技能本完成 ${completed}/${requested} 轮扫荡。`, {
+    ...outcome(message, {
       status: error ? (completed || movements.length ? 'partial' : 'failed')
         : !completed ? 'skipped' : completed < requested ? 'partial' : 'completed',
       completed, requested, movements, details, unverified: [...new Set(unverified)], error,
