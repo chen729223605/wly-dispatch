@@ -1,4 +1,4 @@
-import { outcome, runStandalone, movement } from '../core/task-kit.mjs';
+import { outcome, runStandalone, movement, withCityRecovery } from '../core/task-kit.mjs';
 
 async function claimLargess() {
   const requireModule = window.__require;
@@ -19,7 +19,7 @@ async function claimLargess() {
     if (!lock) throw new Error('已有封赏领取脚本在运行');
     const button = ui.getView(MENU_VIEW)?.node.getChildByName('right_top_bar_ui')
       ?.getChildByName('topMenuMask')?.getChildByName('gridLayout')?.getChildByName('btnLargress');
-    if (!ui.getView(MAIN_CITY_VIEW)?.node.activeInHierarchy || !button) throw new Error('请先返回游戏主城');
+    if (!ui.getView(MAIN_CITY_VIEW)?.node.activeInHierarchy || !button) return { needsMainCity: true };
     if (!nation.isShowLagress || !button.activeInHierarchy) return null;
 
     const response = protocol.S_2_C_LARGESS_BENIFIT;
@@ -54,7 +54,7 @@ async function claimLargess() {
 export const task = {
   id: 'largess', name: '领取封赏', order: 50,
   async run(context) {
-    const result = await context.evaluate(claimLargess, [], 18000);
+    const result = await withCityRecovery(context, () => context.evaluate(claimLargess, [], 18000));
     if (!result) return outcome('暂无可领取的封赏。', { status: 'skipped' });
     return outcome('已领取封赏。', { completed: 1, requested: 1,
       movements: [['silver', result.money], ['gold', result.gold], ['food', result.food], ['soul', result.soul]].map(([resource, amount]) => movement(resource, 'earned', amount)),

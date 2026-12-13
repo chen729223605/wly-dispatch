@@ -23,6 +23,23 @@ export async function withRunLock(fn, address = runPipe) {
 
 export class GameStateError extends Error {}
 
+// Only an explicit pre-action check can request recovery. Never replay a failed operation.
+export async function withCityRecovery(context, run) {
+  let result = await run();
+  if (result?.needsMainCity && context.prepare) {
+    try {
+      await context.prepare();
+    } catch (error) {
+      throw new GameStateError(`返回主城失败。${error.message}`, { cause: error });
+    }
+    result = await run();
+  }
+  if (result?.needsMainCity) {
+    throw Object.assign(new Error('主城任务入口尚未就绪'), { name: 'TaskUnavailableError' });
+  }
+  return result;
+}
+
 export function stateUncertain(message = '') {
   return /超时|未核实|未能核实|未确认|只核实了|回执.{0,25}(不符|不一致|仍|缺少)|状态.{0,12}(不符|不一致)|次数.{0,12}(与预期不符|已变化)|返回主城失败|服务器记录不符|断开|离开|角色已变|区服已变|进度已变|请核对游戏进度|请核对剩余次数/.test(message);
 }

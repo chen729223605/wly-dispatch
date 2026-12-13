@@ -1,4 +1,4 @@
-import { outcome, runStandalone, integer, movement } from '../core/task-kit.mjs';
+import { outcome, runStandalone, integer, movement, withCityRecovery } from '../core/task-kit.mjs';
 
 export function planAncientRounds({ free, left, purchased, buyLeft }, { maxRounds, buyRounds }) {
   const freeRounds = Math.min(free, maxRounds ?? free);
@@ -126,7 +126,7 @@ async function sweepAncientCity(settings, plan, readCounts) {
           const top = menu?.getChildByName('right_top_bar_ui');
           const grid = top?.getChildByName('topMenuMask')?.getChildByName('gridLayout');
           const button = grid?.getChildByName('btnDaily');
-          if (!visible(views.MAIN_CITY_VIEW) || !button?.activeInHierarchy) throw new Error('请先返回游戏主城');
+          if (!visible(views.MAIN_CITY_VIEW) || !button?.activeInHierarchy) return { needsMainCity: true };
           const handler = top.getComponents(cc.Component).find(component =>
             component._gridLayout === grid && typeof component._onGridBtnClick === 'function');
           if (!handler) throw new Error('无法找到日常按钮的点击处理');
@@ -263,7 +263,8 @@ export const task = {
   },
   async run(context, settings, progress = () => {}) {
     const expression = '(' + sweepAncientCity + ')(' + JSON.stringify(settings) + ', ' + planAncientRounds + ', ' + readAncientAttempts + ')';
-    const { completed, name, level, planned, bought = 0, spent = 0, reason, purchase, error } = await context.evaluateExpression(expression, 1200000);
+    const result = await withCityRecovery(context, () => context.evaluateExpression(expression, 1200000));
+    const { completed, name, level, planned, bought = 0, spent = 0, reason, purchase, error } = result;
     const city = name ? '「' + name + '」（' + level + ' 级）' : undefined;
     if (city) progress('古城探秘 · 已选择' + city);
     let purchaseLog;

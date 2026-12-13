@@ -3,11 +3,52 @@ import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { runDaily } from '../engine/core/daily-engine.mjs';
+import { task as largess } from '../engine/tasks/largess.mjs';
+import { task as ancient } from '../engine/tasks/ancient-city.mjs';
 
+test('a hidden largess button in the city skips without claiming a reward', async () => {
+  const button = { activeInHierarchy: false };
+  const menu = { getChildByName: name => name === 'btnLargress' ? button : menu };
+  const ui = { getView: kind => ({ node: kind === 'menu' ? menu : { activeInHierarchy: true } }) };
+  const modules = {
+    Account: { default: { get: () => ({ serverId: 86, role: { nation: { isShowLagress: false } } }) } },
+    Connection: { default: { get: () => ({ readyState: 1 }) } },
+    UIManager: { UIManager: { instance: ui } },
+    ViewEnum: { ViewModule: { MAIN_CITY_VIEW: 'city', MENU_VIEW: 'menu' } },
+    ProtocolBase: { Protocol: {} },
+  };
+  const result = await largess.run({
+    evaluate: fn => runInNewContext(`(${fn})()`, {
+      window: { __require: name => modules[name] }, WebSocket: { OPEN: 1 },
+      navigator: { locks: { request: (_name, _options, run) => run({}) } },
+    }),
+  });
+  assert.equal(result.status, 'skipped');
+  assert.match(result.message, /暂无可领取/);
+});
 
+test('largess and ancient city recover once for a missing entrance and never retry a receipt timeout', async () => {
+  for (const task of [largess, ancient]) {
+    const steps = [];
+    const evaluate = () => {
+      steps.push('check');
+      return { needsMainCity: true };
+    };
+    const context = { prepare: () => steps.push('prepare'), evaluate, evaluateExpression: evaluate };
+    await assert.rejects(task.run(context, {}), { name: 'TaskUnavailableError' });
+    assert.deepEqual(steps, ['check', 'prepare', 'check']);
+    steps.length = 0;
+    const timeout = () => {
+      steps.push('sent');
+      throw new Error('回执超时');
+    };
+    await assert.rejects(task.run({ ...context, evaluate: timeout, evaluateExpression: timeout }, {}), /回执超时/);
+    assert.deepEqual(steps, ['sent']);
+  }
+});
 
-async function simulateStable({ mansionDelay = 0, horseDelay = 0, receiptDelay = 0, failRecovery = false, prices = [0], startCount = 0, rounds = 1, until300, discount = 1 } = {}) {
-  const request = { serverId: 111, selection: [{ id: 'stable', options: { rounds, ...(until300 === undefined ? {} : { until300 }) } }, { id: 'largess' }] };
+async function simulateStable({ mansionDelay = 0, horseDelay = 0, receiptDelay = 0, failRecovery = false, prices = [20], startCount = 0, mode, discount = 1 } = {}) {
+  const request = { serverId: 111, selection: [{ id: 'stable', options: mode ? { mode } : {} }, { id: 'largess' }] };
   let now = 0;
   let nextTimer = 0;
   const timers = new Map();
@@ -115,10 +156,10 @@ async function simulateStable({ mansionDelay = 0, horseDelay = 0, receiptDelay =
 }
 
 test('slow mansion, horse data and interaction receipt succeed without resending', async () => {
-  const { report, interactions, otherTasks } = await simulateStable({ mansionDelay: 19000, horseDelay: 23000, receiptDelay: 11000 });
+  const { report, interactions, otherTasks } = await simulateStable({ mansionDelay: 19000, horseDelay: 23000, receiptDelay: 11000, prices: [20, 60] });
   assert.equal(report.results[0].status, 'completed');
-  assert.deepEqual(report.summary, { spent: 0, earned: 0, change: 0, incomplete: false });
-  assert.equal(interactions, 1);
+  assert.deepEqual(report.summary, { spent: 80, earned: 0, change: -80, incomplete: false });
+  assert.equal(interactions, 2);
   assert.equal(otherTasks, 1);
 });
 
@@ -132,7 +173,7 @@ test('horse UI timeout before interaction skips the task and resumes after retur
 });
 
 test('a missing paid interaction receipt still stops the run without resending', async () => {
-  const { report, interactions, otherTasks } = await simulateStable({ receiptDelay: Infinity, prices: [20], until300: true });
+  const { report, interactions, otherTasks } = await simulateStable({ receiptDelay: Infinity, prices: [20] });
   assert.equal(report.status, 'failed');
   assert.match(report.reason, /服务器回执超时/);
   assert.equal(interactions, 1);
@@ -148,26 +189,21 @@ test('other tasks cannot run when the city does not recover after a horse UI tim
 });
 
 test('enabled paid horse interaction resumes below 300 from the current server count', async () => {
-  const { report, interactions } = await simulateStable({ prices: [0, 20, 100, 300], startCount: 1, until300: true });
+  const { report, interactions } = await simulateStable({ prices: [0, 20, 100, 300], startCount: 1, mode: 'until300' });
   assert.equal(interactions, 2);
   assert.equal(report.summary.spent, 120);
   assert.match(report.results[0].details.join(' '), /达到 300 金币/);
 });
 
-test('enabled horse interaction uses all free rounds before starting paid tiers', async () => {
-  const { report, interactions } = await simulateStable({ prices: [0, 0, 50, 300], rounds: 1, until300: true });
-  assert.equal(interactions, 3);
-  assert.equal(report.summary.spent, 50);
+test('two horse interactions can resume at the 300 tier and stop after two receipts', async () => {
+  const { report, interactions } = await simulateStable({ prices: [20, 300, 300, 300], startCount: 1, discount: 0.8 });
+  assert.equal(interactions, 2);
+  assert.equal(report.results[0].requested, 2);
+  assert.equal(report.summary.spent, 480);
 });
 
-test('horse interaction keeps the free cap and stops before the 300 tier even with a discount', async () => {
-  const free = await simulateStable({ prices: [0, 0, 20], until300: false });
-  assert.equal(free.interactions, 1);
-  assert.equal(free.report.summary.spent, 0);
-  const disabled = await simulateStable({ prices: [0, 20], rounds: 3 });
-  assert.equal(disabled.interactions, 1);
-  assert.equal(disabled.report.summary.spent, 0);
-  const discounted = await simulateStable({ prices: [0, 250, 300, 300], discount: 0.8, until300: true });
+test('the 300 mode stops before the 300 tier even with a discount', async () => {
+  const discounted = await simulateStable({ prices: [20, 250, 300, 300], discount: 0.8, mode: 'until300' });
   assert.equal(discounted.interactions, 2);
-  assert.equal(discounted.report.summary.spent, 200);
+  assert.equal(discounted.report.summary.spent, 216);
 });

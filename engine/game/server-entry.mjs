@@ -25,7 +25,7 @@ export async function chooseServer() {
   }
 }
 
-async function inspectPage(serverId, select) {
+export async function inspectPage(serverId, select) {
   if (location.origin !== 'https://www.87wly.com') return null;
   const realm = location.pathname.match(/^\/g\/(\d+)\/?$/);
   const client = location.pathname.match(/^\/private-h5\/(mobile|pc)\/index\.html$/)?.[1];
@@ -68,15 +68,18 @@ async function inspectPage(serverId, select) {
   if (select) {
     if (!window.WlyLoginDialog) return null;
     const links = [...document.querySelectorAll('a[data-formal-h5-attached="1"]')];
-    const link = links.find(anchor => {
+    for (const anchor of links) {
       const url = new URL(anchor.href);
-      return url.origin === location.origin && url.pathname === '/server/enter' &&
-        url.searchParams.get('serverid') === String(serverId) && anchor.getClientRects().length;
-    });
-    if (!link) return null;
-    link.dataset.wlyDailyEntry = '1';
-    link.click();
-    return { clicked: true };
+      // The HTTPS selection page also renders HTTP links to the same host.
+      if (url.origin === 'http://www.87wly.com') url.protocol = 'https:';
+      if (url.origin !== location.origin || url.pathname !== '/server/enter' ||
+          url.searchParams.get('serverid') !== String(serverId) || !anchor.getClientRects().length) continue;
+      if (anchor.href !== url.href) anchor.href = url.href;
+      anchor.dataset.wlyDailyEntry = '1';
+      anchor.click();
+      return { clicked: true };
+    }
+    return null;
   }
 
   const link = document.querySelector('a[data-wly-daily-entry="1"]');

@@ -37,9 +37,7 @@ if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
         }
     }
     if (!$vc -or !(Test-Path -LiteralPath $vc)) { throw 'Install Visual Studio C++ Build Tools and a Windows SDK. See docs/build.md.' }
-    $quote = [char]34
-    $activation = "$quote$quote$vc$quote >nul && set$quote"
-    $settings = cmd.exe /d /s /c $activation
+    $settings = cmd.exe /d /c "call `"$vc`" >nul && set"
     if ($LASTEXITCODE -ne 0) { throw 'Could not activate the x64 MSVC environment.' }
     foreach ($line in $settings) {
         if ($line -match '^(?<key>[^=]+)=(?<value>.*)$') {

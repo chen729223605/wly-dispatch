@@ -1,6 +1,11 @@
 import { outcome, runStandalone, integer } from '../core/task-kit.mjs';
 
-async function talkToConfidant({ rounds }) {
+const mansionTimeout = 25000;
+const confidantViewTimeout = 60000;
+const talkButtonTimeout = 7000;
+const receiptTimeout = 5500;
+
+async function talkToConfidant({ rounds }, { mansionTimeout, confidantViewTimeout, talkButtonTimeout, receiptTimeout }) {
   const requireModule = window.__require;
   if (typeof requireModule !== 'function') throw new Error('请先进入游戏主城');
 
@@ -23,9 +28,10 @@ async function talkToConfidant({ rounds }) {
     return view?.node.activeInHierarchy ? view : undefined;
   };
 
-  async function waitFor(find, label) {
-    const deadline = performance.now() + 7000;
+  async function waitFor(find, label, timeout) {
+    const deadline = performance.now() + timeout;
     while (performance.now() < deadline) {
+      if (conn.readyState !== WebSocket.OPEN) throw new Error('知己界面加载时游戏连接已断开');
       const result = find();
       if (result) return result;
       await new Promise(resolve => setTimeout(resolve, 80));
@@ -45,7 +51,7 @@ async function talkToConfidant({ rounds }) {
         const error = new Error(initialRead ? '知己谈话次数加载超时' : '等待知己回执超时，请先查看今日谈话次数');
         if (initialRead) error.name = 'TaskUnavailableError';
         reject(error);
-      }, 5500);
+      }, receiptTimeout);
       conn.on(response, receipt => {
         if (!matches(receipt)) return;
         cleanup();
@@ -65,13 +71,13 @@ async function talkToConfidant({ rounds }) {
 
     if (!visible(views.CONFIDANT_VIEW)) {
       if (!visible(views.MANSION_VIEW)) ui.show(views.MANSION_VIEW);
-      await waitFor(() => visible(views.MANSION_VIEW)?._btnConfidant?.activeInHierarchy, '府邸');
+      await waitFor(() => visible(views.MANSION_VIEW)?._btnConfidant?.activeInHierarchy, '府邸', mansionTimeout);
       ui.show(views.CONFIDANT_VIEW);
     }
     const view = await waitFor(() => {
       const current = visible(views.CONFIDANT_VIEW);
       return current?._confidantHeadNode && current;
-    }, '寻访界面');
+    }, '寻访界面', confidantViewTimeout);
 
     const readState = (initialRead = false) => exchange(protocol.S_2_C_CONFIDANT_INFO,
       () => conn.send(protocol.C_2_S_CONFIDANT_INFO, {}), undefined, initialRead);
@@ -106,7 +112,7 @@ async function talkToConfidant({ rounds }) {
       const panel = view._infoPanel;
       return panel?.node.activeInHierarchy && panel._curData?.id === selected.id &&
         panel._btnTalk?.node.activeInHierarchy && panel._btnTalk.interactable;
-    }, '知己谈话按钮');
+    }, '知己谈话按钮', talkButtonTimeout);
 
     let completed = 0;
     let reason;
@@ -151,8 +157,12 @@ export const task = {
   id: 'confidant-talk', name: '知己谈话', order: 40,
   description: '只使用今日剩余的免费谈话次数。',
   options: { rounds: integer('谈话次数', 1, 10, 10) },
-  async run(context, settings) {
-    const { name, startLevel, endLevel, completed, reason, error } = await context.evaluate(talkToConfidant, [settings], 100000);
+  async run(context, settings, progress = () => {}) {
+    progress('知己谈话 · 等待府邸及寻访界面加载…');
+    const timeouts = { mansionTimeout, confidantViewTimeout, talkButtonTimeout, receiptTimeout };
+    const timeout = mansionTimeout + confidantViewTimeout + talkButtonTimeout + (settings.rounds + 3) * receiptTimeout + 10000;
+    const { name, startLevel, endLevel, completed, reason, error } =
+      await context.evaluate(talkToConfidant, [settings, timeouts], timeout);
     if (!name && reason) return outcome(reason, { status: 'skipped', requested: settings.rounds });
     return outcome(`「${name}」谈话 ${completed}/${settings.rounds} 次，等级 ${startLevel} → ${endLevel}。`, {
       status: !error && completed < settings.rounds ? (completed ? 'partial' : 'skipped') : undefined,

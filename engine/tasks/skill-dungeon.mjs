@@ -176,7 +176,7 @@ export const task = {
   description: '按地图顺序扫荡。次数是每个 NPC 的当天目标，重登后按服务器次数补差；扫到上限则按 VIP 剩余额度执行，每轮最多 16 次。86 区核对的重置价格为 20 金币/次。开启自动购买后，仅购买满足下一步扫荡或重置所需的军令，并统计确认的金币支出。',
   options: {
     books: multiChoice('技能书', skillBooks.map(({ id, name }) => ({ value: id, label: name })), [17]),
-    rounds: choice('每本每日扫荡目标', 1, [
+    rounds: choice('每本每日扫荡目标', 'limit', [
       ...Array.from({ length: maxRounds }, (_, index) => ({ value: index + 1, label: `${index + 1} 次` })),
       { value: 'limit', label: '扫到上限' },
     ]),

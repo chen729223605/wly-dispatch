@@ -178,6 +178,7 @@ Get-ChildItem -LiteralPath (Join-Path $run 'out')
 
 ### 构建遇到其他错误
 
+- **出现 `C:\Program` 无法识别的提示**：检查 `scripts/windows/build.ps1` 是否通过 `call` 调用加引号的 `vcvars64.bat`，以兼容含空格的 Visual Studio 安装路径。
 - **找不到 `node`、`npm.cmd` 或 `cargo`**：安装完工具后重新打开 PowerShell，再运行上面的版本检查。
 - **提示没有 x64 MSVC 或 Windows SDK**：打开 Visual Studio Installer 的 **修改**，确认安装了 x64/x86 生成工具和 Windows SDK，再重开终端。
 - **提示禁止运行 PowerShell 脚本**：先确认源码来自本仓库。在个人电脑上，若 `Get-ExecutionPolicy` 显示 `Restricted`，可在当前窗口运行 `Set-ExecutionPolicy -Scope Process RemoteSigned`。若报错仍指向下载 ZIP 带来的文件阻止，可改用 `git clone`，或运行 `Unblock-File -LiteralPath '.\scripts\windows\build.ps1', '.\scripts\windows\package.ps1'`，然后在同一窗口重试构建。公司电脑若有组织策略，按管理员要求处理。
@@ -193,7 +194,7 @@ Get-ChildItem -LiteralPath (Join-Path $run 'out')
    .\engine\node.exe .\engine\desktop\worker\desktop-worker.mjs --catalog
    ```
 
-3. 双击解压后的桌面 EXE，确认界面可以打开并显示任务列表。若提示缺 WebView2，回到第 3 步。测试安装包时，另行验证安装及卸载。真实游戏验证按 [协作约定](../AGENTS.md) 的授权边界执行。
+3. 双击解压后的桌面 EXE，确认界面可以打开并显示任务列表。若提示缺 WebView2，回到第 3 步。测试安装包时，另行验证安装及卸载。需要连接真实游戏时，先完成模拟验证，具体要求见 [运行和验证约定](../AGENTS.md#运行和验证)。
 
 ## 8. 维护者才需要做的事
 

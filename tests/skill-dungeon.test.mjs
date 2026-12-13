@@ -34,8 +34,9 @@ test('skill books are registered by stable ID with verified Chinese names and sa
   assert.deepEqual(skillBooks.slice(10, 12).map(book => book.id), [6, 4]);
   const request = options => ({ serverId: 86, selection: [{ id: task.id, options }] });
   assert.equal(skillBooks.find(book => book.id === 17).name, '万能技能书');
-  assert.deepEqual(validateRequest(request())[0].settings, { books: [17], rounds: 1, autoBuyOrders: false });
-  assert.deepEqual(validateRequest(request({ books: [] }))[0].settings, { books: [], rounds: 1, autoBuyOrders: false });
+  assert.deepEqual(validateRequest(request())[0].settings, { books: [17], rounds: 'limit', autoBuyOrders: false });
+  assert.deepEqual(validateRequest(request({ books: [] }))[0].settings, { books: [], rounds: 'limit', autoBuyOrders: false });
+  assert.equal(validateRequest(request({ rounds: 1 }))[0].settings.rounds, 1);
   assert.deepEqual(validateRequest(request({ books: [5, 1], rounds: 'limit' }))[0].settings.books, [1, 5]);
   for (const options of [{ books: [19] }, { books: [1, 1] }, { books: '1' }, { rounds: 17 }]) {
     assert.throws(() => validateRequest(request(options)), /设置无效/);

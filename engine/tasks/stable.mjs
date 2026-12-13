@@ -1,10 +1,12 @@
-import { outcome, runStandalone, movement, integer, toggle } from '../core/task-kit.mjs';
+import { outcome, runStandalone, movement, choice } from '../core/task-kit.mjs';
 
 const viewTimeout = 25000;
 const receiptTimeout = 15000;
+const fixedRounds = 2;
+const stopPrice = 300;
 
 // Runs in the logged-in tab and uses the same request as the training interaction button.
-async function runStableInteractions({ rounds, until300 }, { viewTimeout, receiptTimeout, stopPrice }) {
+async function runStableInteractions({ rounds, stopPrice }, { viewTimeout, receiptTimeout }) {
   const requireModule = window.__require;
   if (typeof requireModule !== 'function') throw new Error('请先进入游戏主城');
 
@@ -83,12 +85,11 @@ async function runStableInteractions({ rounds, until300 }, { viewTimeout, receip
     const completed = [];
     let selectedBlood = view._horseData.blood;
     let count = before.rushTrainNum;
-    let freeDone = 0;
     let reason;
     let error;
 
     try {
-      for (;;) {
+      while (rounds === null || completed.length < rounds) {
         const currentView = visible(views.STABLE_VIEW);
         if (currentView?._horseData?.blood !== selectedBlood || stable.curRushTrainNum !== count) {
           throw new Error('所选马匹或互动次数已变化');
@@ -103,12 +104,10 @@ async function runStableInteractions({ rounds, until300 }, { viewTimeout, receip
         if (!Number.isSafeInteger(basePrice) || basePrice < 0 || !Number.isSafeInteger(price) || price < 0) {
           throw new Error('无法读取互动价格');
         }
-        if (basePrice >= stopPrice || price >= stopPrice) {
+        if (stopPrice !== null && basePrice >= stopPrice) {
           reason = '下一次互动达到 ' + stopPrice + ' 金币价格档，已停止';
           break;
         }
-        if (price > 0 && !until300) { reason = '没有剩余免费互动，本轮仅使用免费次数'; break; }
-        if (!until300 && freeDone >= rounds) { reason = '已达到本轮免费互动上限'; break; }
         if (role.gold < price) { reason = '金币余额不足'; break; }
 
         let horse = stable.getHorseByBloodId(selectedBlood);
@@ -142,7 +141,6 @@ async function runStableInteractions({ rounds, until300 }, { viewTimeout, receip
           throw new Error('马场金币扣款与报价不符，请核对游戏进度');
         }
         completed.push({ name, price });
-        if (price === 0) freeDone++;
       }
     } catch (failure) {
       error = failure.message;
@@ -155,24 +153,28 @@ async function runStableInteractions({ rounds, until300 }, { viewTimeout, receip
 export const task = {
   id: 'stable', name: '马场互动', order: 20,
   maySpendGold: true,
-  description: '开启后用完免费次数，再付费互动至下一次达到 300 金币档。关掉后只用免费次数，受下方上限限制。',
-  options: { rounds: integer('免费互动上限（关闭 300 金时）', 1, 3, 3), until300: toggle('互动到 300 金', false) },
-  async run(context, settings, progress = () => {}) {
+  description: '互动按当前报价扣费。可互动 2 次，或在下一次进入 300 金币档前停止。',
+  options: { mode: choice('互动方式', 'two', [
+    { value: 'two', label: '互动 2 次' }, { value: 'until300', label: '互动到 300 金' },
+  ]) },
+  async run(context, { mode }, progress = () => {}) {
     progress('马场互动 · 正在加载马场并核对互动次数…');
-    // Paid mode can process many rounds, with a separate receipt timeout on each request.
-    const timeout = settings.until300 ? 1200000 : 2 * viewTimeout + (1 + 2 * settings.rounds) * receiptTimeout + 10000;
-    const result = await context.evaluate(runStableInteractions, [settings, { viewTimeout, receiptTimeout, stopPrice: 300 }], timeout);
+    const until300 = mode === 'until300';
+    const rounds = until300 ? null : fixedRounds;
+    const timeout = until300 ? 1200000 : 2 * viewTimeout + (1 + 2 * fixedRounds) * receiptTimeout + 10000;
+    const result = await context.evaluate(runStableInteractions,
+      [{ rounds, stopPrice: until300 ? stopPrice : null }, { viewTimeout, receiptTimeout }], timeout);
     if (result.loadTimeout) {
       return outcome(`${result.loadTimeout}界面加载超时，未发起互动。`, {
-        status: 'skipped', completed: 0,
+        status: 'skipped', completed: 0, requested: rounds ?? undefined,
       });
     }
     const { completed, before, after, reason, error } = result;
     const unverified = completed.length ? ['互动奖励数量'] : [];
     if (completed.some(item => item.price === undefined)) unverified.push('部分互动金币支出');
     const report = outcome('马场互动 ' + completed.length + ' 次，今日 ' + before + ' → ' + after + '。', {
-      status: !error && !completed.length ? 'skipped' : undefined,
-      completed: completed.length, error, details: reason ? [reason] : [],
+      status: error ? undefined : !completed.length ? 'skipped' : rounds !== null && completed.length < rounds ? 'partial' : undefined,
+      completed: completed.length, requested: rounds ?? undefined, error, details: reason ? [reason] : [],
       movements: completed.map(item => movement('gold', 'spent', item.price)), unverified,
     });
     return { ...report, fatal: unverified.includes('部分互动金币支出') };

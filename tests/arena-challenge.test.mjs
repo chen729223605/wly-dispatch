@@ -104,7 +104,9 @@ test('arena skips unknown chests and still checks challenge availability', async
   assert.deepEqual(state(), { attempts: 0, viewOpen: false, listeners: 0 });
 });
 
-test('paid horse interactions are opt-in and military dispatch defaults to a 2000 gold budget', () => {
-  assert.equal(taskCatalog.find(task => task.id === 'stable').options.until300.default, false);
+test('horse interactions default to two rounds and military dispatch defaults to a 2000 gold budget', () => {
+  const stable = taskCatalog.find(task => task.id === 'stable');
+  assert.deepEqual(Object.keys(stable.options), ['mode']);
+  assert.equal(stable.options.mode.default, 'two');
   assert.equal(taskCatalog.find(task => task.id === 'dispatch').options.maxGold.default, 2000);
 });

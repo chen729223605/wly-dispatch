@@ -154,13 +154,13 @@ test('assistant counts only confirmed integer amounts when some gold rewards are
 test('confirmed gold receipts and expenses appear separately and reconcile with balance', async () => {
   const game = simulated({
     runStableInteractions([options], adjust) {
-      assert.equal(options.rounds, 1);
+      assert.equal(options.rounds, 2);
       adjust(-120);
       return { completed: [{ price: 120 }], before: 0, after: 1 };
     },
     claimLargess(_args, adjust) { adjust(100); return { gold: 100, money: 0, food: 0, soul: 0 }; },
   });
-  const report = await runDaily({ serverId: 111, selection: [{ id: 'largess' }, { id: 'stable', options: { rounds: 1 } }] }, { lock: noLock, connect: game.connect });
+  const report = await runDaily({ serverId: 111, selection: [{ id: 'largess' }, { id: 'stable', options: { mode: 'two' } }] }, { lock: noLock, connect: game.connect });
   assert.deepEqual(report.summary, { spent: 120, earned: 100, change: -20, incomplete: false });
   assert.deepEqual(report.results.map(result => result.changes.gold), [-120, 100]);
   assert.deepEqual(game.steps, ['prepare', 'runStableInteractions', 'prepare', 'claimLargess', 'close']);

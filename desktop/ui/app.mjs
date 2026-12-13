@@ -56,7 +56,9 @@ function load(saved = config.realms[currentServer]) {
   settings = Object.fromEntries(taskCatalog.map(({ id, options = {}, defaultChecked = false }) => [id, {
     checked: typeof saved?.[id]?.checked === 'boolean' ? saved[id].checked : defaultChecked,
     options: Object.fromEntries(Object.entries(options).map(([key, rule]) => {
-      const value = saved?.[id]?.options?.[key];
+      const previous = saved?.[id]?.options;
+      const value = id === 'stable' && key === 'mode' && previous?.mode === undefined && previous?.until300 === true
+        ? 'until300' : previous?.[key];
       return [key, valid(value, rule) ? value : rule.default];
     })),
   }]));
@@ -478,10 +480,15 @@ async function simulate(request) {
     await delay(340);
     const result = { id, status: 'completed', message: '模拟任务已完成。', movements: [], changes: {}, unverified: [] };
     if (id === 'stable') {
-      summary.spent += 120;
-      result.message = `模拟马场互动 ${options.rounds} 次。`;
-      result.movements.push({ resource: 'gold', direction: 'spent', amount: 120 });
-      result.changes.gold = -120;
+      const until300 = options.mode === 'until300';
+      const spent = until300 ? 220 : 120;
+      summary.spent += spent;
+      result.completed = until300 ? 3 : 2;
+      if (until300) result.details = ['下一次互动达到 300 金币价格档，已停止'];
+      else result.requested = 2;
+      result.message = `模拟马场互动 ${result.completed} 次。`;
+      result.movements.push({ resource: 'gold', direction: 'spent', amount: spent });
+      result.changes.gold = -spent;
     }
     if (id === 'largess') {
       summary.earned += 100;
