@@ -145,7 +145,8 @@ async function runGameAssistant(trackReceipts) {
     const tracker = trackReceipts((response, reply) => response === eliteResponse || reply.errCode === 0,
       REWARD_GOODS_TYPE.GOLD);
     const hooks = [...responses.values()].map(({ response, decoder }) => {
-      const entry = conn._protocolCBs?.get(response)?.get(decoder);
+      const handlers = conn._protocolCBs?.get(response);
+      const entry = handlers?.get(decoder) ?? handlers?.get('E_' + decoder.slice(2));
       if (typeof entry?.cb !== 'function') throw new Error('无法识别小秘书回执处理器');
       return { entry, response, original: entry.cb };
     });

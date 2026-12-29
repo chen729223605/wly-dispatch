@@ -141,7 +141,8 @@ async function strengthenEquipment(preview, { rounds }) {
     try {
       for (let step = 0; step < rounds; step++) {
         if (!selection() || !middle._btnUpdate.activeInHierarchy) throw new Error('当前强化装备或等级已变化');
-        const reply = await changeLevel(id, EQUIP_ACTION.UPGRADE, () => middle._onOk(1));
+        const [price, jadeCost] = costs[step];
+        const reply = await changeLevel(id, EQUIP_ACTION.UPGRADE, () => middle._onOk(1, price, jadeCost));
         if (reply.ep_level !== level + 1) throw new Error('强化回执等级与预期不符');
         level = reply.ep_level;
         completed++;

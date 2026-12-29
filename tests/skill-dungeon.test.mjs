@@ -301,6 +301,38 @@ test('skill dungeon waits for the late-loading main-city skill entrance', async 
 });
 
 
+test('a reset detail without day verification must not trigger a sweep', async () => {
+  const node = { activeInHierarchy: true };
+  const npc = { ident: 7, qtyLimit: 3, Reward: [{ costType: 53, value: 1 }] };
+  const map = { node, _curId: 147, _template: { type: 5, campaign_data: { Object: { 7: npc } } } };
+  const view = { node, _npcInfo: npc, _day395: () => false,
+    _data: { instance_id: 147, npc_id: 7, counts: 3, force_couts: 1, is_pass: 1 },
+    _onMopUpBtn() { assert.fail('unverified sweep'); } };
+  const role = { gold: 100, militaryOrder: 20, charInfo: { vip_level: 2 } };
+  const modules = {
+    ViewEnum: { ViewModule: { CAMPAIGN_VIEW: 'map', PRE_FIGHT_VIEW: 'detail' } },
+    UIManager: { UIManager: { instance: { getView: id => id === 'map' ? map : view } } },
+    Account: { default: { get: () => ({ role }) } },
+    Connection: { default: { get: () => ({ readyState: 1, on() {}, off() {} }) } },
+    ProtocolBase: { Protocol: {} },
+    CampaignEnum: { CampaignTypeEnum: { SKILL_ACTIVITY: 5 } },
+    TypeEnum: { REWARD_GOODS_TYPE: { SKILL_CARD: 53 } },
+  };
+  let clock = 0;
+  const context = { evaluate(fn, args) {
+    if (args[0].action === 'open') return { books: [{ id: 1, npcId: 7, instanceId: 147 }] };
+    return runInNewContext('(' + fn.toString() + ')(...args)', {
+      args, window: { __require: id => modules[id] }, WebSocket: { OPEN: 1 }, crypto,
+      performance: { now: () => clock },
+      setTimeout(callback, ms) { clock += ms; queueMicrotask(callback); },
+    });
+  } };
+  const game = await skillDungeonGame(context, skillBooks, 20);
+  const result = await game.sweep({ id: 1 }, state(3, 1));
+  assert.match(result.reason, /当日次数尚未核实/);
+  assert.equal(result.state.left, 3);
+});
+
 test('game adapter buys one order packet and verifies purchase receipt, count, and gold', async () => {
   const listeners = new Map();
   const role = { militaryOrder: 2, gold: 100, charInfo: { buy_military_times: 4, vip_level: 1 },

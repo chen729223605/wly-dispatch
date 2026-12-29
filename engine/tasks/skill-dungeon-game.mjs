@@ -215,6 +215,17 @@ async function skillAction({ action, catalog, target, expected, expectedState, p
       return withMetrics({ state: state(info), spent: price, clientMs: performance.now() - actionStarted });
     }
 
+    // After a reset the client fetches a second, day-verified NPC detail before accepting a sweep.
+    if (typeof view._day395 === 'function' && !view._day395()) {
+      const ready = await waitFor(() => pane() === view && matches(view._data) && view._day395(), undefined, 4500);
+      if (!ready) return { state: before, reason: '技能本当日次数尚未核实，未发起扫荡' };
+      const refreshed = state(view._data);
+      if (refreshed.left !== before.left || refreshed.resets !== before.resets ||
+          refreshed.gold !== before.gold || refreshed.orders !== before.orders || !view._data.is_pass) {
+        throw new Error('技能本核对期间次数、通关状态或资源已变化');
+      }
+      info = undefined;
+    }
     if (before.left < 1 || !view._mopUpBtn?.activeInHierarchy ||
         !view._mopUpBtn.getComponent(cc.Button)?.interactable) throw new Error('技能本扫荡状态与预期不符');
     if (before.orders < before.left * 3) return { state: before, reason: '军令不足' };
