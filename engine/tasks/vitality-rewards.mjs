@@ -136,7 +136,8 @@ export const task = {
     return outcome(`双倍任务奖励 ${tasks} 项，活跃度 ${credit}，宝箱 ${claimedChests.length} 个，每日一签${signResult}。${skipped ? `${skipped} 项奖励受资源上限限制。` : ''}`, {
       status: !errors.length && !completed ? 'skipped' : undefined, completed, error: errors.join('。'),
       movements: [movement('gold', 'spent', goldSpent)],
-      unverified: [...(completed ? ['活跃奖励内容与可能的金币收入'] : []), ...(tasks && goldSpent === null ? ['双倍奖励实际金币支出'] : [])],
+      reconcileGold: !tasks || Number.isSafeInteger(goldSpent),
+      unverified: tasks && goldSpent === null ? ['双倍奖励实际金币支出'] : [],
     });
   },
 };

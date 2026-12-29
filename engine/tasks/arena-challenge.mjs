@@ -194,11 +194,8 @@ export const task = {
         completed,
         requested: completed || undefined,
         error,
-        unverified: [
-          ...(fought ? ['竞技场挑战奖励数量'] : []),
-          ...(claimed ? ['竞技场宝箱奖励数量和金币收入'] : []),
-          ...(rewardUnknown ? ['竞技场宝箱领取状态'] : []),
-        ],
+        reconcileGold: !rewardUnknown && claimed > 0,
+        unverified: rewardUnknown ? ['竞技场宝箱领取状态'] : [],
       }),
       fatal: error ? stateUncertain(error) : false,
     };

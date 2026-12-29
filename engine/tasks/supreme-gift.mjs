@@ -69,7 +69,7 @@ export const task = {
   id: 'supreme-gift', name: '领取至尊礼', order: 130,
   async run(context) {
     const result = await context.evaluate(claimSupremeGift, [], 20000);
-    return result ? outcome(`已领取 VIP ${result.rewardLevel} 至尊礼。`, { completed: 1, requested: 1, unverified: ['至尊礼内容和金币收入'] })
+    return result ? outcome(`已领取 VIP ${result.rewardLevel} 至尊礼。`, { completed: 1, requested: 1, reconcileGold: true })
       : outcome('暂无可领取的至尊礼。', { status: 'skipped' });
   },
 };

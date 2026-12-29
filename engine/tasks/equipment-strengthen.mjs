@@ -168,7 +168,8 @@ async function strengthenEquipment(preview, { rounds }) {
         if (reply.ep_level !== level - 1) throw new Error('降级回执等级与预期不符');
         level = reply.ep_level;
         downgraded++;
-        if (Number.isSafeInteger(expectedRefund) && expectedRefund >= 0 && role.money - silverBefore === expectedRefund) silverBack += expectedRefund;
+        const refunded = role.money - silverBefore;
+        if (refunded > 0 && (refunded === expectedRefund || refunded === costs[rounds - step - 1][0])) silverBack += refunded;
         else silverRefundUnverified = true;
       }
       if (level !== startLevel || !selection()) throw new Error('降级后的装备等级与原等级不符');

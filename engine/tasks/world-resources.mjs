@@ -212,7 +212,7 @@ export const task = {
     return outcome([`已核实占领 ${farms} 块农田、${mines} 座银矿。`, ...details].join('\n'), {
       status: complete && !error ? undefined : results.length > 0 ? 'partial' : error ? 'failed' : 'skipped', error,
       movements: [movement('silver', 'spent', silverSpent), movement('gold', 'spent', goldSpent)],
-      unverified: [...(unknownBenefitCost ? ['世界资源效果费用（含可能的金币支出）'] : []), ...(results.some(tile => !tile.existing || tile.doubled || tile.patrolled) ? ['地块产出，按游戏实际结算'] : [])],
+      unverified: unknownBenefitCost ? ['世界资源效果费用（含可能的金币支出）'] : [],
     });
   },
 };

@@ -32,11 +32,11 @@ function simulated(plan, startingGold = 500) {
   };
 }
 
-test('20 tasks are registered, ordered, and settings are validated', () => {
-  assert.equal(taskCatalog.length, 20);
+test('19 tasks are registered, ordered, and settings are validated', () => {
+  assert.equal(taskCatalog.length, 19);
   assert.equal(taskCatalog.at(-1).id, 'vitality-rewards');
-  assert.equal(new Set(taskCatalog.map(task => task.id)).size, 20);
-  assert.equal(taskCatalog.filter(task => task.defaultChecked).length, 20);
+  assert.equal(new Set(taskCatalog.map(task => task.id)).size, 19);
+  assert.equal(taskCatalog.filter(task => task.defaultChecked).length, 19);
   assert.equal(validateRequest({ serverId: 111, selection: [{ id: 'force-levy' }] })[0].settings.stopPrice, 20);
   const valid = validateRequest({ serverId: 111, selection: [
     { id: 'vitality-rewards', options: { double: false } }, { id: 'dispatch', options: { maxGold: 0 } },

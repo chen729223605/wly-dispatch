@@ -41,7 +41,8 @@ async function shakeFreeDraws() {
   const resources = new Map([
     [type.COIN, 'silver'], [type.GOLD, 'gold'], [type.FOOD, 'food'], [type.SOULWILL, 'soul'],
     [type.MILITARY, 'merit'], [type.ORDERS, 'militaryOrder'], [type.ORANGE_JADE, 'orangeJade'],
-    [type.PURPLE_JADE, '紫色龙玉'],
+    [type.PURPLE_JADE, '紫色龙玉'], [type.ARMYSOUL, '功绩'], [type.EXPLOIT, '军勋'],
+    [type.EW_STONE, 'refinementStone'], [type.ARENA_INTEGRAL, 'arenaPoints'],
   ].filter(([id]) => Number.isSafeInteger(id)));
   let info;
   let rejected = 0;
@@ -72,9 +73,17 @@ async function shakeFreeDraws() {
       let unknown = false;
       for (const [kind, quantity] of [[reply.cost_type1, reply.value1], [reply.cost_type2, reply.value2]]) {
         if (kind === type.EMPTY) continue;
-        const resource = resources.get(kind);
-        const amount = quantity * reply.rate;
-        if (resource && Number.isSafeInteger(amount) && amount >= 0 && Number.isSafeInteger(reply.rate) && reply.rate > 0) rewards.push({ resource, amount });
+        let resource = resources.get(kind);
+        let units = quantity;
+        if (!resource) {
+          try {
+            const info = req('StaticDataUtil').default.getCostInfo(kind, quantity);
+            resource = info.name;
+            units = Number.isSafeInteger(info.num) ? info.num : null;
+          } catch { unknown = true; }
+        }
+        const amount = units * reply.rate;
+        if (resource && Number.isSafeInteger(units) && Number.isSafeInteger(amount) && amount >= 0 && Number.isSafeInteger(reply.rate) && reply.rate > 0) rewards.push({ resource, amount });
         else unknown = true;
       }
       receipts.push({ rewards, unknown });

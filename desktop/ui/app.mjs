@@ -1,3 +1,4 @@
+import { resourceTotals } from './resource-names.mjs';
 import catalog from './catalog.mjs';
 
 const { taskCatalog, resourceNames } = catalog;
@@ -29,6 +30,7 @@ let activeTask;
 let workerReadyAt;
 let settings;
 let runningContinuousLevy = false;
+const roundResults = [];
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -324,12 +326,34 @@ function showProgress() {
   $('run-count').textContent = `已结算 ${received} / ${planned}`;
 }
 
-function grouped(items, direction) {
-  const amounts = new Map();
-  for (const item of items.filter(item => item.direction === direction)) {
-    amounts.set(item.resource, (amounts.get(item.resource) ?? 0) + item.amount);
+function resourceTable(rows, label) {
+  const table = node('table', undefined, 'resource-table');
+  table.setAttribute('aria-label', label);
+  const head = table.createTHead().insertRow();
+  for (const title of ['资源', '支出', '获得', '净额']) head.append(node('th', title));
+  const body = table.createTBody();
+  for (const { resource, spent, earned } of rows) {
+    const row = body.insertRow();
+    const net = earned - spent;
+    row.append(node('th', resourceNames[resource] ?? resource), node('td', format(spent)),
+      node('td', format(earned)), node('td', signed(net), net > 0 ? 'gain' : net < 0 ? 'loss' : ''));
   }
-  return Array.from(amounts, ([resource, amount]) => `${format(amount)} ${resourceNames[resource] ?? resource}`).join('、');
+  return table;
+}
+
+function showResourceSummary() {
+  if (!roundResults.length) return;
+  const section = node('details', undefined, 'round-resources');
+  section.open = true;
+  section.append(node('summary', '本轮资源汇总'));
+  const totals = resourceTotals(roundResults);
+  if (totals.length) section.append(resourceTable(totals, '本轮资源汇总'));
+  else section.append(node('p', '本轮暂无已记录的收支。'));
+  const pending = roundResults.filter(item => item.unverified.length || item.error);
+  if (pending.length) section.append(node('p', '部分结果待核实 · ' +
+    pending.map(item => byId.get(item.id)?.name ?? item.id).join('、')));
+  $('reports').prepend(section);
+  $('reports').scrollTop = 0;
 }
 
 function addResult(result) {
@@ -339,16 +363,22 @@ function addResult(result) {
   heading.append(node('h3', byId.get(result.id)?.name ?? result.id), status);
   const card = node('article', undefined, 'report');
   card.append(heading, node('p', result.message));
-  const spent = grouped(result.movements, 'spent');
-  const earned = grouped(result.movements, 'earned');
-  if (spent) card.append(node('p', `已确认花费 ${spent}`, 'movements'));
-  if (earned) card.append(node('p', `已确认获得 ${earned}`, 'movements'));
+  const rows = resourceTotals([result]);
+  const net = new Map(rows.map(item => [item.resource, item.earned - item.spent]));
+  if (result.status !== 'skipped' && !net.has('gold') && result.changes.gold === undefined &&
+      !result.error && !result.unverified.some(note => note.includes('金币'))) {
+    rows.unshift({ resource: 'gold', spent: 0, earned: 0 });
+  }
+  if (rows.length) card.append(resourceTable(rows, byId.get(result.id).name + '收支'));
+  const measured = result.movements.filter(item => item.source === 'balance');
+  if (measured.length) card.append(node('p', '按余额核算 · ' +
+    measured.map(item => resourceNames[item.resource] ?? item.resource).join('、')));
   if (result.details?.length) {
     const lines = node('ul', undefined, 'accounting-details');
     for (const detail of result.details) lines.append(node('li', detail));
     card.append(lines);
   }
-  const balances = Object.entries(result.changes).map(([resource, amount]) => `${resourceNames[resource] ?? resource} ${signed(amount)}`);
+  const balances = Object.entries(result.changes).filter(([resource, amount]) => net.get(resource) !== amount).map(([resource, amount]) => `${resourceNames[resource] ?? resource} ${signed(amount)}`);
   if (balances.length) card.append(node('p', `余额净变化 ${balances.join('、')}`));
   if (result.unverified.length) card.append(node('p', `未核实 ${result.unverified.join('、')}`, 'unverified'));
   if (result.error && result.error !== result.message) card.append(node('p', result.error, 'error'));
@@ -360,6 +390,7 @@ function finish(event) {
   busy = false;
   stopRequested = false;
   if (event.summary) setSummary(event.summary);
+  showResourceSummary();
   for (const [id, row] of rows) {
     if (row.status.dataset.state === 'waiting' || row.status.dataset.state === 'running') rowStatus(id, 'pending');
   }
@@ -373,12 +404,14 @@ function receive(event) {
   if (event.type === 'phase' && !stopRequested) setPhase(event.phase, event.message);
   if (event.type === 'task-start') {
     activeTask = event.id;
+    if (!stopRequested) setPhase('running', '正在执行' + byId.get(event.id).name + '…');
     rowStatus(event.id, 'running');
     updateControls();
   }
   if (event.type === 'task-progress' && !stopRequested) setPhase('running', event.message);
   if (event.type === 'task-result') {
     rowStatus(event.result.id, event.result.status, event.result);
+    roundResults.push(event.result);
     addResult(event.result);
     setSummary(event.summary);
     received++;
@@ -434,6 +467,7 @@ async function launchRun(chosen, continuous = false) {
   received = 0;
   startedAt = performance.now();
   workerReadyAt = undefined;
+  roundResults.length = 0;
   $('reports').replaceChildren();
   $('report-empty').hidden = false;
   setSummary();
@@ -517,6 +551,7 @@ async function simulate(request) {
     if (id === 'shake-lottery') {
       result.completed = result.requested = 3;
       result.message = '模拟完成 3 次免费摇奖。';
+      result.movements.push({ resource: 'silver', direction: 'earned', amount: 40000 });
     }
     if (id === 'skill-dungeon') {
       const books = byId.get(id).options.books.values.filter(book => options.books.includes(book.value));
@@ -524,6 +559,7 @@ async function simulate(request) {
       result.completed = result.requested = books.length * rounds;
       result.message = `模拟完成 ${result.completed} 轮扫荡。`;
       result.details = books.map(book => `${book.label} · 扫荡 ${rounds} 次 · 重置 ${rounds - 1} 次 · ${(rounds - 1) * 20} 金币 · 掉落 6 本`);
+      for (const book of books) result.movements.push({ resource: book.label, direction: 'earned', amount: 6 });
       const spend = books.length * (rounds - 1) * 20;
       if (spend) result.movements.push({ resource: 'gold', direction: 'spent', amount: spend });
       if (spend) result.changes.gold = -spend;

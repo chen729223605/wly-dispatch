@@ -69,7 +69,7 @@ async function gameRequest(action, input, chooseGenerals, matchesColor) {
       conn.on(response, value => {
         if ((isList && !began) || !accept(value)) return;
         cleanup();
-        resolve();
+        resolve(value);
       }, key);
       try {
         conn.send(request, payload);
@@ -146,10 +146,24 @@ async function gameRequest(action, input, chooseGenerals, matchesColor) {
     const claimable = before.tasks.filter(task => task.claimable);
     if (action === 'claim') {
       if (!claimable.length) return replan;
-      await exchange(protocol[`C_2_S_${prefix}DISPATCH_REWARD`],
+      const receipt = await exchange(protocol[`C_2_S_${prefix}DISPATCH_REWARD`],
         protocol[`S_2_C_${prefix}REWARD_DISPATCH_LIST`], { rate: 1 });
       await exchange(list, listEnd, {});
-      return { state: snapshot(), applied: true, claimedIds: claimable.map(task => task.id) };
+      const rewards = [];
+      const items = receipt?.items;
+      if (Array.isArray(items) && Number.isSafeInteger(receipt.rate) && receipt.rate > 0) {
+        for (const item of items) {
+          if (!item || !Number.isSafeInteger(item.id)) continue;
+          const amount = item.num * receipt.rate;
+          if (!Number.isSafeInteger(item.num) || !Number.isSafeInteger(amount) || amount <= 0) continue;
+          let name;
+          try { name = requireModule('StaticData').default.instance.material.getMaterialNameById(item.id); }
+          catch { /* Keep the material ID if the client cannot resolve its name. */ }
+          rewards.push({ resource: name || '派遣材料 #' + item.id, amount });
+        }
+      }
+      return { state: snapshot(), applied: true, claimedIds: claimable.map(task => task.id),
+        rewards, incomplete: !rewards.length || rewards.length !== items.length };
     }
     if (action === 'refresh') {
       if (claimable.length || !before.canRefresh || before.refreshCost > input.remaining ||

@@ -114,7 +114,8 @@ export const task = {
       dataTimeout + viewTimeout + receiptTimeout + updateTimeout + 10000);
     if (result.skipped) return outcome(result.skipped, { status: 'skipped' });
     return outcome(`已领取 ${result.rate} 倍登录礼。`, { completed: 1, requested: 1,
-      movements: [movement('gold', 'spent', result.cost)], unverified: ['登录礼内容和金币收入'],
+      movements: [movement('gold', 'spent', result.cost)], reconcileGold: Number.isSafeInteger(result.cost),
+      unverified: Number.isSafeInteger(result.cost) ? [] : ['登录礼金币支出'],
     });
   },
 };

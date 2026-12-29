@@ -170,7 +170,7 @@ export const task = {
       });
     }
     const { completed, before, after, reason, error } = result;
-    const unverified = completed.length ? ['互动奖励数量'] : [];
+    const unverified = [];
     if (completed.some(item => item.price === undefined)) unverified.push('部分互动金币支出');
     const report = outcome('马场互动 ' + completed.length + ' 次，今日 ' + before + ' → ' + after + '。', {
       status: error ? undefined : !completed.length ? 'skipped' : rounds !== null && completed.length < rounds ? 'partial' : undefined,

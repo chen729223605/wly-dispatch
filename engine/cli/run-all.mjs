@@ -1,3 +1,4 @@
+import { resourceNames } from '../core/resource-names.mjs';
 import { chooseServer } from '../game/server-entry.mjs';
 import { taskById, tasks } from '../tasks/task-registry.mjs';
 import { runDaily } from '../core/daily-engine.mjs';
@@ -35,6 +36,9 @@ if (args.length === 1 && args[0] === '--list') {
       }
       const { spent, earned, change, incomplete } = final.summary;
       console.log(`金币支出 ${spent}，收入 ${earned}，余额变化 ${change ?? '未核实'}${incomplete ? '（收支仅统计已确认部分）' : ''}。`);
+      for (const { resource, spent, earned } of final.resources ?? []) {
+        if (resource !== 'gold') console.log((resourceNames[resource] ?? resource) + ' 支出 ' + spent + '，获得 ' + earned + '，净额 ' + (earned - spent));
+      }
       if (final.status === 'failed' || final.status === 'partial') process.exitCode = 1;
     }
   } catch (error) {

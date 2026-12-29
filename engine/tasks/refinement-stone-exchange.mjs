@@ -116,7 +116,7 @@ async function exchangePoints({ quantity, product }, planExchange) {
         item.goods?.num === units && item.goods?.multiplyLv === 0 && item.goods?.isRepeat === (oneTime ? 0 : 1) &&
         Number.isSafeInteger(item.resourceCost) && item.resourceCost > 0 && item.resourceCost <= price;
       if (!matches()) throw new Error(`「${name}」商品信息或价格有变化，请检查游戏内的积分商店`);
-      if (!shop._canUseIntegralShop()) throw new Error('积分商店当前不可用');
+      await waitFor(() => shop._canUseIntegralShop(), '积分商店数据', true);
       let planned;
       if (shop._mainCityLevel < item.openLevel) {
         planned = { count: 0, reason: `主城需达到 ${item.openLevel} 级` };
@@ -128,6 +128,15 @@ async function exchangePoints({ quantity, product }, planExchange) {
       reason = planned.reason;
 
       for (let round = 0; round < planned.count; round++) {
+        // A confirmed exchange can trigger another read of the shop before the next selection.
+        if (round && !shop._canUseIntegralShop()) {
+          try { await waitFor(() => shop._canUseIntegralShop(), '积分商店刷新', true); }
+          catch (error) {
+            if (error.name !== 'TaskUnavailableError') throw error;
+            reason = '积分商店尚未刷新，已停止后续兑换';
+            break;
+          }
+        }
         const beforeIntegral = shop._currentIntegral;
         const beforeTimes = shop._currentExchangeTimes;
         if (!matches()) throw new Error(`「${name}」商品状态已变化`);

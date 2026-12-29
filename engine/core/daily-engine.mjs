@@ -1,3 +1,6 @@
+import { settleTask } from './ledger.mjs';
+import { resourceTotals } from './resource-names.mjs';
+export { balanceChanges } from './ledger.mjs';
 import { connectGame } from '../game/game-runner.mjs';
 import { tasks, taskById } from '../tasks/task-registry.mjs';
 import { GameStateError, outcome, stateUncertain, validateOptions, withRunLock } from './task-kit.mjs';
@@ -21,24 +24,10 @@ export function validateRequest({ serverId, selection, continuousLevy }) {
   return tasks.filter(task => selected.has(task.id)).map(task => ({ task, settings: selected.get(task.id) }));
 }
 
-export function balanceChanges(before, after) {
-  if (!before || !after) return {};
-  return Object.fromEntries(Object.entries(before).flatMap(([resource, amount]) =>
-    Number.isSafeInteger(after[resource]) && after[resource] !== amount ? [[resource, after[resource] - amount]] : []));
-}
-
 export function summarize(results, before, after) {
-  let spent = 0;
-  let earned = 0;
-  let incomplete = false;
-  for (const result of results) {
-    for (const item of result.movements) {
-      if (item.resource !== 'gold') continue;
-      if (item.direction === 'spent') spent += item.amount;
-      if (item.direction === 'earned') earned += item.amount;
-    }
-    incomplete ||= result.unverified.some(item => item.includes('金币')) || Boolean(result.error && result.possibleGold && !result.goldAccountingComplete);
-  }
+  const { spent = 0, earned = 0 } = resourceTotals(results).find(row => row.resource === 'gold') ?? {};
+  const incomplete = results.some(result => result.unverified.some(item => item.includes('金币')) ||
+    (result.error && result.possibleGold && !result.goldAccountingComplete));
   const change = Number.isSafeInteger(before?.gold) && Number.isSafeInteger(after?.gold) ? after.gold - before.gold : null;
   return { spent, earned, change, incomplete: incomplete || (change !== null && change !== earned - spent) };
 }
@@ -69,7 +58,7 @@ export async function runDaily(request, { emit = () => {}, signal, lock = withRu
           break;
         }
         if (signal?.aborted) break;
-        const before = await game.snapshot();
+        const before = await game.snapshot({ taskId: task.id });
         if (signal?.aborted) break;
         emit({ type: 'task-start', id: task.id });
         let result;
@@ -88,10 +77,11 @@ export async function runDaily(request, { emit = () => {}, signal, lock = withRu
           reliable = false;
         }
         let after;
-        try { after = await game.snapshot(); } catch (error) { reason = error.message; reliable = false; }
+        try { after = await game.snapshot(result.status === 'skipped' ? {} : { taskId: task.id, settle: true }); }
+        catch (error) { reason = error.message; reliable = false; }
         if (after) closing = after;
-        const changes = balanceChanges(before, after);
-        const entry = { ...result, id: task.id, changes, possibleGold: task.maySpendGold || !after };
+        const entry = settleTask(task.id, result, before, after);
+        entry.possibleGold = task.maySpendGold || !after;
         results.push(entry);
         emit({ type: 'task-result', result: entry, summary: summarize(results, opening, reliable ? closing : undefined) });
         if (!reliable) break;
@@ -107,6 +97,6 @@ export async function runDaily(request, { emit = () => {}, signal, lock = withRu
     const status = !reliable ? 'failed' : signal?.aborted ? 'stopped' : results.some(result => result.error) ? 'partial' : 'completed';
     const summary = summarize(results, opening, reliable ? closing : undefined);
     if (results.length && (!reliable || summary.change === null)) summary.incomplete = true;
-    return { status, reason, results, summary };
+    return { status, reason, results, summary, resources: resourceTotals(results) };
   });
 }

@@ -1,7 +1,9 @@
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { DebugSession, findGameTarget } from '../game/capture-client.mjs';
-import { resourceNames } from './resource-names.mjs';
+import { needsWarehouse, readInventory, refreshWarehouse } from './inventory.mjs';
+import { settleTask } from './ledger.mjs';
+import { resourceNames, resourceTotals } from './resource-names.mjs';
 
 export const runPipe = String.raw`\\.\pipe\wly-daily-runner`;
 
@@ -85,18 +87,19 @@ export function movement(resource, direction, amount) {
   return { resource, direction, amount };
 }
 
-export function outcome(message, { status, completed, requested, movements = [], unverified = [], details, error } = {}) {
+export function outcome(message, { status, completed, requested, movements = [], unverified = [], details, error, reconcileGold = false } = {}) {
   return {
     status: status ?? (error ? (completed > 0 ? 'partial' : 'failed') : 'completed'),
     message, completed, requested,
     movements: movements.filter(item => Number.isSafeInteger(item.amount) && item.amount > 0),
     unverified,
+    ...(reconcileGold ? { reconcileGold } : {}),
     details,
     error: error || undefined,
   };
 }
 
-function readIdentity(expected) {
+function readIdentity(expected, inventoryReader) {
   const realm = location.pathname.match(/^\/g\/(\d+)\/?$/)?.[1];
   const h5 = /^\/private-h5\/(mobile|pc)\/index\.html$/.test(location.pathname);
   if (location.origin !== 'https://www.87wly.com' || (!realm && !h5)) throw new Error('当前标签页已离开游戏');
@@ -112,10 +115,16 @@ function readIdentity(expected) {
       expected.role !== identity.role || (realm && expected.realm !== undefined && expected.realm !== realm))) {
     throw new Error('游戏页面、区服或角色已变化');
   }
+  let extra;
+  if (inventoryReader) {
+    try { extra = inventoryReader(); }
+    catch { extra = null; }
+  }
   return {
-    identity,
+    identity, inventory: extra?.inventory,
     balances: {
-      gold: role.gold, silver: role.money, food: role.food, soul: role.soul,
+      ...extra?.balances,
+      gold: role.gold, silver: role.money, food: role.food, soul: role.weaponSoul ?? role.soul,
       merit: role.geste, orangeJade: role.orangeJade, militaryOrder: role.militaryOrder,
     },
   };
@@ -157,10 +166,17 @@ export async function openTaskContext(target, expected = {}) {
     return {
       session,
       identity,
-      async snapshot() {
+      async snapshot({ taskId, settle = false } = {}) {
+        // Reward pushes can follow the operation acknowledgement. Read all balances after the same grace period.
+        if (settle) await new Promise(resolve => setTimeout(resolve, 650));
         try {
-          const data = await evaluate(session, `(${readIdentity})(${serialize(identity)})`, 5000);
-          return Object.fromEntries(Object.entries(data.balances).filter(([, value]) => Number.isSafeInteger(value) && value >= 0));
+          const fresh = !needsWarehouse(taskId) || await this.evaluate(refreshWarehouse, [], 4500).catch(() => false);
+          const reader = taskId && fresh ? readInventory.toString() : 'undefined';
+          const data = await evaluate(session, `(${readIdentity})(${serialize(identity)}, ${reader})`, 5000);
+          const balances = Object.fromEntries(Object.entries(data.balances)
+            .filter(([, value]) => Number.isSafeInteger(value) && value >= 0));
+          if (taskId) balances.inventory = data.inventory ?? null;
+          return balances;
         } catch (error) {
           throw new GameStateError(error.message, { cause: error });
         }
@@ -182,10 +198,13 @@ export async function openTaskContext(target, expected = {}) {
 export function printOutcome(result) {
   console.log(result.message);
   for (const line of result.details ?? []) console.log(`  ${line}`);
-  for (const { amount, resource, direction } of result.movements) {
-    console.log(`${direction === 'spent' ? '花费' : '获得'} ${amount.toLocaleString('zh-CN')} ${resourceNames[resource] ?? resource}`);
+  const totals = resourceTotals([result]);
+  for (const { resource, spent, earned } of totals) {
+    console.log(`${resourceNames[resource] ?? resource} 支出 ${spent}，获得 ${earned}，净额 ${earned - spent}`);
   }
   for (const [resource, amount] of Object.entries(result.changes ?? {})) {
+    const row = totals.find(item => item.resource === resource);
+    if (row && row.earned - row.spent === amount) continue;
     console.log(`${resourceNames[resource] ?? resource}余额 ${amount > 0 ? '+' : ''}${amount}`);
   }
   if (result.unverified.length) console.log(`未核实：${result.unverified.join('、')}`);
@@ -197,8 +216,9 @@ export async function runStandalone(task, options = {}, special) {
     await withRunLock(async () => {
       const context = await openTaskContext(await findGameTarget());
       try {
+        const before = await context.snapshot({ taskId: task.id });
         const result = special ? await special(context, settings) : await task.run(context, settings, console.log);
-        printOutcome(result);
+        printOutcome(settleTask(task.id, result, before, await context.snapshot({ taskId: task.id, settle: true })));
         if (result.error) throw new Error(result.error);
       } finally { context.close(); }
     });

@@ -29,6 +29,8 @@ export const task = {
     await client.openDispatch();
     let latest = { dispatched: 0, refreshed: 0, goldSpent: 0 };
     let claimed = 0;
+    const rewards = [];
+    let incomplete = false;
     let error;
     let fatal = false;
     try {
@@ -36,7 +38,11 @@ export const task = {
         ...settings,
         onProgress(step) {
           latest = step;
-          if (step.type === 'claim') claimed += step.claimed;
+          if (step.type === 'claim') {
+            claimed += step.claimed;
+            incomplete ||= step.incomplete || !step.rewards?.length;
+            for (const item of step.rewards ?? []) rewards.push(movement(item.resource, 'earned', item.amount));
+          }
           if (step.type === 'refresh') progress(`已刷新 ${step.refreshed} 次，累计消耗 ${step.goldSpent} 金币。`);
           if (step.type === 'dispatch') progress(`已派遣「${step.name}」。`);
         },
@@ -53,7 +59,8 @@ export const task = {
       : latest.dispatched || claimed || latest.refreshed ? 'partial' : 'skipped';
     return { ...outcome(`${reasons[latest.reason] ?? '派遣未完成'}。新派遣 ${latest.dispatched} 个，领奖 ${claimed} 项，刷新 ${latest.refreshed} 次。`, {
       status, completed: latest.dispatched, requested: settings.maxDispatches, error,
-      movements: [movement('gold', 'spent', latest.goldSpent)], unverified: claimed ? ['派遣奖励内容和可能的金币收入'] : [],
+      movements: [movement('gold', 'spent', latest.goldSpent), ...rewards],
+      unverified: incomplete ? ['派遣材料明细不完整'] : [],
     }), fatal };
   },
 };

@@ -213,7 +213,6 @@ export function assistantOutcome({ clicked, projects = [], error }) {
   const unverified = [
     ...(spendingUnknown ? ['部分小秘书项目的金币消耗'] : []),
     ...(incomeUnknown ? ['部分小秘书项目的金币收入'] : []),
-    ...(completed ? ['小秘书其他资源的奖励'] : []),
   ];
   const details = projects.map(project => {
     const { label, status, gold, goldEarned, goldEarnedUnknown, errorCode } = project;

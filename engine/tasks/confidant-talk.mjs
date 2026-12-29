@@ -167,7 +167,7 @@ export const task = {
     return outcome(`「${name}」谈话 ${completed}/${settings.rounds} 次，等级 ${startLevel} → ${endLevel}。`, {
       status: !error && completed < settings.rounds ? (completed ? 'partial' : 'skipped') : undefined,
       completed, requested: settings.rounds, error,
-      details: reason ? [reason] : [], unverified: completed ? ['谈话奖励数量'] : [],
+      details: reason ? [reason] : [],
     });
   },
 };

@@ -35,7 +35,7 @@ export async function runDispatch(adapter, { maxGold, maxDispatches = 10, color 
       if (state.day !== day) return result('day-changed');
       const claimedIds = new Set(claim.claimedIds);
       if (state.tasks.some(task => task.claimable && claimedIds.has(task.id))) return result('claim-unverified');
-      onProgress({ type: 'claim', claimed: claimedIds.size, ...result('progress') });
+      onProgress({ type: 'claim', claimed: claimedIds.size, rewards: claim.rewards, incomplete: claim.incomplete, ...result('progress') });
       continue;
     }
     if (state.dispatchedCount === state.tasks.length) return result('done');

@@ -243,10 +243,28 @@ async function sweepAncientCity(settings, plan, readCounts) {
           after.purchased !== before.purchased || after.left !== before.left - completed) {
         throw new Error(`扫荡已停在 ${completed}/${planned} 次，剩余 ${after.left} 次，请核对游戏进度`);
       }
+      // The client merges equal drops in the reward panel before applying the city multiplier.
+      const rewards = [];
+      let incomplete = false;
+      try {
+        const RewardItem = requireModule('Rewarditem').default;
+        const data = requireModule('StaticDataUtil').default;
+        const rate = ancient.rate || 1;
+        for (const node of reward._rewardLayout.node.children) {
+          const item = node.getComponent(RewardItem);
+          const resource = data.getCostInfo(item.data.cost_type, item.data.id)?.name;
+          const amount = item.showNum * rate;
+          if (resource && Number.isSafeInteger(amount) && amount > 0) rewards.push({ resource, amount });
+          else incomplete = true;
+        }
+      } catch {
+        // A changed reward layout must not prevent closing a completed sweep.
+        incomplete = true;
+      }
       reward.onTakeRewardClick();
       await waitFor(() => !visible(views.ANCIENT_CITY_ONEKEY_REWARD), '关闭扫荡结果');
       await leaveAncientCity();
-      return { completed, name, level, planned, bought, spent, reason, purchase };
+      return { completed, name, level, planned, bought, spent, reason, purchase, rewards, incomplete };
     } catch (error) {
       return { completed, name, level, planned, bought, spent, reason, purchase, error: error.message };
     }
@@ -279,8 +297,9 @@ export const task = {
         status: error ? (completed || bought ? 'partial' : 'failed') : completed ? 'completed' : 'skipped',
         completed, requested: planned, error,
         details: [city && '选择古城 · ' + city, bought > 0 && '购买 ' + bought + ' 次 · 花费 ' + spent + ' 金币', purchaseLog, reason].filter(Boolean),
-        unverified: completed ? ['扫荡奖励数量'] : [],
-        movements: [movement('gold', 'spent', spent)],
+        unverified: completed && (result.incomplete || !result.rewards?.length) ? ['扫荡奖励明细不完整'] : [],
+        movements: [movement('gold', 'spent', spent),
+          ...(result.rewards ?? []).map(item => movement(item.resource, 'earned', item.amount))],
       }),
       fatal: Boolean(error),
     };

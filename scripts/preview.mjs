@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
 const assets = { '/': ['index.html', 'text/html'], '/style.css': ['style.css', 'text/css'],
+  '/resource-names.mjs': ['resource-names.mjs', 'text/javascript'],
   '/app.mjs': ['app.mjs', 'text/javascript'], '/catalog.mjs': ['catalog.mjs', 'text/javascript'] };
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
