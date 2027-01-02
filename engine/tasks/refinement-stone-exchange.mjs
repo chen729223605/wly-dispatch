@@ -235,7 +235,7 @@ export const task = {
       label: `${product.name}${product.type === 7 ? '（武将）' : ` ×${product.units.toLocaleString('zh-CN')}`} · ${product.price.toLocaleString('zh-CN')} 积分`,
       ...(product.type === 7 && { fixedOptions: { quantity: 1 } }),
     }))),
-    quantity: integer('兑换次数', 1, 6, 6),
+    quantity: integer('兑换次数', 1, 303, 6),
   },
   async run(context, settings) {
     const product = products.find(({ id }) => id === (settings.product ?? 30));

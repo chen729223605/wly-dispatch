@@ -12,7 +12,7 @@
 | `.build/toolchain/`、`.build/cache/`、`.build/target/` | 工具和缓存，仅本地使用。现有受保护的 MSVC 仍兼容 `.build/vs/` |
 | `.build/runtime/` | 打包时复制到产物，Git 忽略 |
 | Windows SDK、WebView2、浏览器及 Tauri 用户级插件缓存 | 复用桌面用户环境，搭建方式写入 [构建指南](build.md) |
-| `releases/v<版本>/` | 正式本地安装包与 ZIP，审核后上传到 GitHub Release |
+| `releases/v<版本>/` | 正式本地安装包与 ZIP，仅作为 GitHub Release 附件上传；不得提交到源码 Git |
 | `../temp/wly-dispatch/<任务>-<时间戳>/` | 日志、截图、临时包、暂存与诊断输出 |
 
 以 [用户指南](../README.md#首次使用) 说明任务与资源结算，以 [版本记录](../CHANGELOG.md) 维护已发布及未发布变更。历史标签对应可查证的源码版本，历史包可独立归档。

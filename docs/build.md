@@ -199,5 +199,23 @@ Get-ChildItem -LiteralPath (Join-Path $run 'out')
 ## 8. 维护者才需要做的事
 
 - **发新版本**：只修改 `desktop/src-tauri/tauri.conf.json` 的 `version`。构建会同步 npm、Cargo 及对应的锁文件。也可单独运行 `node scripts/check-repository.mjs --sync-version`。构建后检查 `git diff` 并把同步文件纳入同一提交，在 [CHANGELOG](../CHANGELOG.md) 填写发布说明。使用 Git 克隆时，可运行 `node scripts/check-repository.mjs` 检查版本和跟踪清单。
-- **上传 GitHub Release**：从通过验证的源码提交打版本标签，再上传该次构建的安装 EXE 和便携 ZIP。附件可用英文名，如 `wly-dispatch-v1.3.10-x64-setup.exe` 和 `wly-dispatch-v1.3.10-x64-portable.zip`。 [GitHub Release 操作说明](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository#creating-a-release)
+### 上传 GitHub Release
+
+发布包是 Release 附件，不是源码。`releases/v<版本>/` 中的 EXE 和 ZIP 只保留在本地，不要 `git add`、提交或推送到源码分支；源码提交和版本标签只包含源码、测试与文档。发布前用 `git ls-tree -r <标签> -- releases/` 确认标签树中没有发布包。
+
+GitHub CLI 在 Windows 上传中文文件名时可能把名称转换成 `-v<版本>-x64-.exe` 或 `.zip`，所以先复制为英文名再上传，保留本地原始文件名和构建产物：
+
+```powershell
+$release = (Resolve-Path '.\releases\v1.3.12').Path
+Copy-Item (Join-Path $release '卧龙吟日常助手-v1.3.12-x64-安装.exe') (Join-Path $release 'wly-dispatch-v1.3.12-x64-setup.exe')
+Copy-Item (Join-Path $release '卧龙吟日常助手-v1.3.12-x64-便携.zip') (Join-Path $release 'wly-dispatch-v1.3.12-x64-portable.zip')
+gh release create v1.3.12 `
+  (Join-Path $release 'wly-dispatch-v1.3.12-x64-setup.exe') `
+  (Join-Path $release 'wly-dispatch-v1.3.12-x64-portable.zip') `
+  --title '卧龙吟日常助手 v1.3.12' --notes-file (Join-Path $release 'release-notes.md')
+```
+
+将示例中的版本替换为本次版本。上传完成后检查 `gh release view <标签> --json tagName,url,isDraft,assets`：确认标签正确、`isDraft` 为 `false`、两个英文附件名和文件大小正确，并将 `assets[].digest` 与本地 SHA-256 对照：`Get-FileHash -Algorithm SHA256 (Join-Path $release 'wly-dispatch-v1.3.12-x64-setup.exe'), (Join-Path $release 'wly-dispatch-v1.3.12-x64-portable.zip')`。上传可能耗时数分钟；等待命令结束后再检查，不要因为暂时没有附件而重复创建 Release。最后确认 `git status` 干净，发布包未进入源码提交。
+
+[GitHub Release 操作说明](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository#creating-a-release)
 - **旧的本机工具目录**：`.build/vs/` 是原开发机曾放置的一套 Visual Studio 组件。脚本保留查找这个旧路径的能力，首次下载源码的人按第 2 步用微软安装程序安装即可。类似的 `.build/toolchain/`、`.build/cache/` 是本地固定工具或缓存的可选位置。它们都由 Git 忽略，按本指南操作时只需手动准备第 4 步的运行时目录。

@@ -30,6 +30,9 @@ let activeTask;
 let workerReadyAt;
 let settings;
 let runningContinuousLevy = false;
+let runningManualDelegation = false;
+const manualTaskNames = new Map([['manual-silver-delegation', '手动银币 100 连委派']]);
+const taskName = id => byId.get(id)?.name ?? manualTaskNames.get(id) ?? id;
 const roundResults = [];
 
 function node(tag, text, className) {
@@ -89,16 +92,24 @@ function rowStatus(id, status, result) {
 
 function updateControls() {
   const count = selection().length;
+  const dailyCount = count;
   $('selection-count').textContent = `已选 ${count} / ${taskCatalog.length} 项`;
-  $('start').disabled = busy || count === 0 || (!api && !preview);
+  const delegationCount = $('manual-delegation-count');
+  if (delegationCount) {
+    if (document.activeElement !== delegationCount) delegationCount.value = config.silverDelegation?.[currentServer] ?? '';
+    delegationCount.disabled = busy;
+  }
+  const delegationStart = $('manual-delegation-start');
+  if (delegationStart) delegationStart.disabled = busy || (!api && !preview);
+  $('start').disabled = busy || dailyCount === 0 || (!api && !preview);
   $('start').hidden = busy;
   $('stop').hidden = !busy;
   $('stop').disabled = stopRequested;
   $('stop').textContent = stopRequested ? '正在停止…' : byId.get(activeTask)?.stopsAfterRound
-    ? '当前扫荡轮次结束后停止' : '当前任务结束后停止';
+    ? '当前扫荡轮次结束后停止' : runningManualDelegation ? '当前 100 连批次结束后停止' : '当前任务结束后停止';
   $('server').disabled = busy;
-  $('select-all').disabled = busy || count === taskCatalog.length;
-  $('clear-all').disabled = busy || count === 0;
+  $('select-all').disabled = busy || dailyCount === taskCatalog.length;
+  $('clear-all').disabled = busy || dailyCount === 0;
   $('restore-defaults').disabled = busy;
   for (const [id, row] of rows) {
     row.check.disabled = busy;
@@ -255,7 +266,7 @@ function startContinuousLevy(task) {
   config.continuousLevy ??= {};
   config.continuousLevy[currentServer] = budget;
   save();
-  return launchRun([{ id: task.id, options: { budget } }], true);
+  return launchRun([{ id: task.id, options: { budget } }], { type: 'continuous-levy' });
 }
 
 function renderTasks() {
@@ -309,6 +320,63 @@ function renderTasks() {
     fragment.append(item);
     rows.set(task.id, { item, status, check, fields, manual: manual?.button });
   }
+  const manual = document.createElement('article');
+  manual.className = 'task-row manual-delegation-row';
+  const manualTop = node('div', undefined, 'task-top');
+  const manualLabel = node('label', undefined, 'task-check');
+  const manualCheck = node('input');
+  manualCheck.type = 'checkbox';
+  manualCheck.checked = true;
+  manualCheck.disabled = true;
+  manualCheck.setAttribute('aria-label', '手动银币 100 连委派（固定启用，需单独手动开始）');
+  const manualTitle = node('span', undefined, 'task-text');
+  manualTitle.append(node('span', '手动银币 100 连委派', 'task-title'));
+  manualTitle.append(node('span', '手动开始', 'task-status'));
+  manualLabel.append(manualCheck, manualTitle);
+  const manualFields = node('div', undefined, 'task-options manual-delegation-fields');
+  manualFields.id = 'fields-manual-silver-delegation';
+  manualFields.hidden = !expanded.has('manual-silver-delegation');
+  manualFields.append(node('p', '不参与日常自动运行。每批委派 100 次；次数留空时持续到银币不足以支付下一批。', 'task-description'));
+  const manualCount = node('label', undefined, 'task-field');
+  manualCount.append(node('span', '100 连批次数'));
+  const manualInput = node('input');
+  manualInput.id = 'manual-delegation-count';
+  manualInput.type = 'number';
+  manualInput.min = 1;
+  manualInput.max = 1000000;
+  manualInput.step = 1;
+  manualInput.inputMode = 'numeric';
+  manualInput.placeholder = '留空：持续到银币不足';
+  manualInput.value = config.silverDelegation?.[currentServer] ?? '';
+  manualInput.addEventListener('change', () => {
+    config.silverDelegation ??= {};
+    config.silverDelegation[currentServer] = manualInput.value.trim();
+    save();
+  });
+  manualCount.append(manualInput);
+  manualFields.append(manualCount);
+  const manualStart = node('button', '开始银币 100 连委派', 'primary');
+  manualStart.type = 'button';
+  manualStart.id = 'manual-delegation-start';
+  manualStart.addEventListener('click', startManualDelegation);
+  manualFields.append(manualStart);
+  const manualToggle = node('button', undefined, 'task-expand');
+  const manualCaption = node('span', manualFields.hidden ? '设置' : '收起', 'task-toggle');
+  manualToggle.append(manualCaption);
+  manualToggle.type = 'button';
+  manualToggle.setAttribute('aria-controls', manualFields.id);
+  manualToggle.setAttribute('aria-expanded', String(!manualFields.hidden));
+  manualToggle.setAttribute('aria-label', '手动银币 100 连委派的设置');
+  manualToggle.addEventListener('click', () => {
+    manualFields.hidden = !manualFields.hidden;
+    manualToggle.setAttribute('aria-expanded', String(!manualFields.hidden));
+    manualCaption.textContent = manualFields.hidden ? '设置' : '收起';
+    if (manualFields.hidden) expanded.delete('manual-silver-delegation');
+    else expanded.add('manual-silver-delegation');
+  });
+  manualTop.append(manualLabel, manualToggle);
+  manual.append(manualTop, manualFields);
+  fragment.append(manual);
   $('tasks').replaceChildren(fragment);
   updateControls();
 }
@@ -351,7 +419,7 @@ function showResourceSummary() {
   else section.append(node('p', '本轮暂无已记录的收支。'));
   const pending = roundResults.filter(item => item.unverified.length || item.error);
   if (pending.length) section.append(node('p', '部分结果待核实 · ' +
-    pending.map(item => byId.get(item.id)?.name ?? item.id).join('、')));
+    pending.map(item => taskName(item.id)).join('、')));
   $('reports').prepend(section);
   $('reports').scrollTop = 0;
 }
@@ -369,7 +437,7 @@ function addResult(result) {
       !result.error && !result.unverified.some(note => note.includes('金币'))) {
     rows.unshift({ resource: 'gold', spent: 0, earned: 0 });
   }
-  if (rows.length) card.append(resourceTable(rows, byId.get(result.id).name + '收支'));
+  if (rows.length) card.append(resourceTable(rows, taskName(result.id) + '收支'));
   const measured = result.movements.filter(item => item.source === 'balance');
   if (measured.length) card.append(node('p', '按余额核算 · ' +
     measured.map(item => resourceNames[item.resource] ?? item.resource).join('、')));
@@ -394,7 +462,7 @@ function finish(event) {
   for (const [id, row] of rows) {
     if (row.status.dataset.state === 'waiting' || row.status.dataset.state === 'running') rowStatus(id, 'pending');
   }
-  const details = { completed: runningContinuousLevy ? '定额强征已结束。' : '本轮日常已结束。', partial: '本轮已结束，有任务执行异常。', stopped: '已停止，已结算任务保留在本轮结算中。', failed: '本轮执行中断。' };
+  const details = { completed: runningManualDelegation ? '手动银币 100 连委派已结束。' : runningContinuousLevy ? '定额强征已结束。' : '本轮日常已结束。', partial: '本轮已结束，有任务执行异常。', stopped: '已停止，已结算任务保留在本轮结算中。', failed: '本轮执行中断。' };
   setPhase(event.status === 'partial' ? 'completed' : event.status, event.reason || details[event.status]);
   updateControls();
 }
@@ -404,7 +472,7 @@ function receive(event) {
   if (event.type === 'phase' && !stopRequested) setPhase(event.phase, event.message);
   if (event.type === 'task-start') {
     activeTask = event.id;
-    if (!stopRequested) setPhase('running', '正在执行' + byId.get(event.id).name + '…');
+    if (!stopRequested) setPhase('running', '正在执行' + taskName(event.id) + '…');
     rowStatus(event.id, 'running');
     updateControls();
   }
@@ -441,6 +509,23 @@ function commitServer() {
   return true;
 }
 
+async function startManualDelegation() {
+  if (busy || !commitServer()) return;
+  const field = $('manual-delegation-count');
+  const raw = field.value.trim();
+  const count = raw === '' ? null : Number(raw);
+  if (count !== null && (!Number.isSafeInteger(count) || count < 1 || count > 1000000)) {
+    setPhase('idle', '100 连批次数请输入 1–1,000,000 的整数，或留空持续到银币不足。');
+    field.setAttribute('aria-invalid', 'true');
+    return;
+  }
+  field.removeAttribute('aria-invalid');
+  config.silverDelegation ??= {};
+  config.silverDelegation[currentServer] = raw;
+  save();
+  return launchRun([], { type: 'silver-delegation', count });
+}
+
 async function start() {
   if (busy || !commitServer()) return;
   const chosen = selection();
@@ -457,13 +542,14 @@ async function start() {
   return launchRun(chosen);
 }
 
-async function launchRun(chosen, continuous = false) {
+async function launchRun(chosen, mode = null) {
   activeTask = undefined;
-  runningContinuousLevy = continuous;
+  runningContinuousLevy = mode?.type === 'continuous-levy';
+  runningManualDelegation = mode?.type === 'silver-delegation';
   busy = true;
   stopRequested = false;
   previewStop = false;
-  planned = chosen.length;
+  planned = chosen.length || (mode ? 1 : 0);
   received = 0;
   startedAt = performance.now();
   workerReadyAt = undefined;
@@ -478,10 +564,16 @@ async function launchRun(chosen, continuous = false) {
   updateControls();
   try {
     const request = { serverId: currentServer, selection: chosen };
-    if (preview) await simulate(request);
-    else {
+    const runRequest = mode?.type === 'silver-delegation'
+      ? { serverId: currentServer, silverDelegation: { count: mode.count } }
+      : mode?.type === 'continuous-levy'
+        ? { serverId: currentServer, continuousLevy: chosen[0].options }
+        : request;
+    if (preview) {
+      if (mode?.type === 'silver-delegation') await simulateManualDelegation(mode.count);
+      else await simulate(request);
+    } else {
       const events = new api.core.Channel(receive);
-      const runRequest = continuous ? { serverId: currentServer, continuousLevy: chosen[0].options } : request;
       await api.core.invoke('start_run', { request: runRequest, onEvent: events });
     }
   } catch (error) { finish({ status: 'failed', reason: error?.message ?? String(error) }); }
@@ -500,6 +592,23 @@ async function stop() {
     setPhase('running', error?.message ?? String(error));
     updateControls();
   }
+}
+
+async function simulateManualDelegation(count) {
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const batches = count ?? 2;
+  const cost = 95000;
+  receive({ type: 'ready' });
+  await delay(180);
+  receive({ type: 'phase', phase: 'running', message: `模拟运行 · ${currentServer} 区` });
+  receive({ type: 'task-start', id: 'manual-silver-delegation' });
+  await delay(340);
+  const result = { id: 'manual-silver-delegation', status: 'completed', completed: batches, requested: count ?? undefined,
+    message: `银币 100 连委派完成 ${batches} 批，共 ${batches * 100} 次。`,
+    movements: [{ resource: 'silver', direction: 'spent', amount: batches * cost }],
+    details: [count === null ? '模拟持续到银币不足后停止。' : '已达到设定批次数。'], unverified: [], changes: {} };
+  receive({ type: 'task-result', result, summary: { spent: 0, earned: 0, change: 0, incomplete: false } });
+  receive({ type: 'finished', status: previewStop ? 'stopped' : 'completed', summary: { spent: 0, earned: 0, change: 0, incomplete: false } });
 }
 
 async function simulate(request) {

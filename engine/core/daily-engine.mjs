@@ -4,11 +4,19 @@ export { balanceChanges } from './ledger.mjs';
 import { connectGame } from '../game/game-runner.mjs';
 import { tasks, taskById } from '../tasks/task-registry.mjs';
 import { GameStateError, outcome, stateUncertain, validateOptions, withRunLock } from './task-kit.mjs';
+import { manualSilverDelegationTask } from '../tasks/silver-delegation.mjs';
 
-export function validateRequest({ serverId, selection, continuousLevy }) {
+export function validateRequest({ serverId, selection, continuousLevy, silverDelegation }) {
   if (!Number.isInteger(serverId) || serverId < 1 || serverId > 99999) throw new Error('请输入有效的区号（1–99999）');
-  if (continuousLevy !== undefined) {
-    if (selection !== undefined) throw new Error('定额强征必须单独运行');
+  if (continuousLevy !== undefined || silverDelegation !== undefined) {
+    if (selection !== undefined || (continuousLevy !== undefined && silverDelegation !== undefined)) {
+      throw new Error('手动任务必须单独运行');
+    }
+    if (silverDelegation !== undefined) {
+      const count = silverDelegation?.count;
+      if (count !== null && (!Number.isSafeInteger(count) || count < 1 || count > 1000000)) throw new Error('银币 100 连委派次数必须是 1–1,000,000 的整数，或留空表示持续委派');
+      return [{ task: manualSilverDelegationTask, settings: { count } }];
+    }
     const task = taskById.get('force-levy');
     const budget = continuousLevy?.budget;
     const rule = task.continuousBudget;

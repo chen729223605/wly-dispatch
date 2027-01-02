@@ -68,7 +68,13 @@ test('points exchange keeps prior defaults and accepts all 15 configured goods',
   const catalog = taskCatalog.find(task => task.id === 'refinement-stone-exchange');
   assert.equal(catalog.name, '积分兑换');
   assert.equal(catalog.options.product.values.length, 15);
+  assert.equal(catalog.options.quantity.max, 303);
   assert.deepEqual(validateRequest(pick(catalog.id))[0].settings, { product: 30, quantity: 6 });
+  const maxRequest = pick(catalog.id);
+  maxRequest.selection[0].options = { product: 30, quantity: 303 };
+  assert.equal(validateRequest(maxRequest)[0].settings.quantity, 303);
+  maxRequest.selection[0].options.quantity = 304;
+  assert.throws(() => validateRequest(maxRequest), /设置无效/);
   const game = simulated({ evaluateExpression(expression) {
     assert.match(expression, /{"quantity":1,"product":{"id":17,/);
     return { completed: 1, quantity: 1, spent: 20000, awarded: 1 };

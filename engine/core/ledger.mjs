@@ -28,6 +28,19 @@ export function settleTask(id, result, before, after) {
   }
   const entry = { ...result, id, changes, unverified: [...result.unverified] };
   if ((!after || result.error) && result.reconcileGold) entry.unverified.push('金币收入');
+  if (id === 'manual-silver-delegation' && result.error && after &&
+      Number.isSafeInteger(before?.silver) && Number.isSafeInteger(after.silver)) {
+    const known = new Map(resourceTotals([result]).map(row => [row.resource, row]));
+    const confirmedNet = (known.get('silver')?.spent ?? 0) - (known.get('silver')?.earned ?? 0);
+    const observedSpent = before.silver - after.silver;
+    const additionalSpent = observedSpent - confirmedNet;
+    if (additionalSpent > 0) {
+      entry.movements = [...result.movements, { resource: 'silver', direction: 'spent', amount: additionalSpent, source: 'balance' }];
+      entry.details = [...(result.details ?? []), `余额核实银币减少 ${additionalSpent.toLocaleString('zh-CN')}，最后一批委派次数仍未确认。`];
+    }
+    if (observedSpent !== confirmedNet) entry.unverified.push('委派批次与银币扣款状态');
+    return entry;
+  }
   if (!after || result.error || result.status === 'skipped' || costsOnly.has(id)) return entry;
 
   let movements = [...result.movements];
